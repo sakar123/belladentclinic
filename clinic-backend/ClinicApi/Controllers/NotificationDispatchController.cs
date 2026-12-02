@@ -40,6 +40,29 @@ namespace ClinicApi.Controllers
         }
 
         /// <summary>
+        /// Render the exact notification email for one or more persons.
+        /// Does not create notification records or send anything.
+        /// </summary>
+        [Authorize(Policy = "AdminOnly")]
+        [HttpPost("preview")]
+        public async Task<ActionResult<CampaignPreviewResponse>> Preview(DispatchNotificationRequest request)
+        {
+            try
+            {
+                var result = await _orchestrator.PreviewAsync(request);
+                return Ok(result);
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return BadRequest(new { error = ex.Message });
+            }
+            catch (InvalidOperationException ex)
+            {
+                return Conflict(new { error = ex.Message });
+            }
+        }
+
+        /// <summary>
         /// Dispatch a notification for one or more persons.
         /// Creates notification + recipient records in Queued state.
         /// Does not send — a worker handles actual delivery.

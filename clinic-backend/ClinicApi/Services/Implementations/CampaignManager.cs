@@ -23,6 +23,14 @@ namespace ClinicApi.Services.Implementations
         private readonly ILogger<CampaignManager> _logger;
 
         private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
+        private static readonly HashSet<string> SuccessStatuses = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "Sent", "Delivered", "Opened", "Clicked"
+        };
+        private static readonly HashSet<string> FailureStatuses = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "Failed", "Bounced", "Complained", "Rejected"
+        };
 
         public CampaignManager(
             IRepository<NotificationCampaign> campaignRepository,
@@ -46,8 +54,13 @@ namespace ClinicApi.Services.Implementations
 
         public async Task<CampaignPreviewResponse> PreviewAsync(CampaignPreviewRequest request)
         {
+            var topic = await ResolveTopicAsync(request.topic_code);
+            var template = await ResolveTemplateAsync(topic, request.channel, request.template_code);
+            if (template == null)
+                throw new InvalidOperationException($"No active {request.channel} template found for topic '{request.topic_code}'");
+
             var resolution = await _audienceResolver.ResolveAudienceAsync(
-                request.audience_type, request.channel, request.topic_code, request.filters);
+                request.audience_type, request.channel, topic.code, request.filters);
 
             var sample = resolution.recipients
                 .Take(20)
@@ -60,33 +73,45 @@ namespace ClinicApi.Services.Implementations
                 })
                 .ToList();
 
+            var previewRecipient = resolution.recipients.FirstOrDefault(r => r.is_eligible)
+                ?? resolution.recipients.FirstOrDefault();
+            var mergeData = NotificationTemplateRenderer.BuildRecipientMergeData(
+                request.payload,
+                previewRecipient?.name,
+                previewRecipient?.contact_value);
+            var rendered = NotificationTemplateRenderer.Render(
+                template.subject_template,
+                template.body_html,
+                template.body_text,
+                mergeData);
+
             return new CampaignPreviewResponse
             {
                 matched_count = resolution.matched_count,
                 eligible_count = resolution.eligible_count,
                 excluded_count = resolution.excluded_count,
                 exclusions = resolution.exclusions,
-                sample = sample
+                sample = sample,
+                email_preview = new EmailPreviewContent
+                {
+                    template_code = template.code,
+                    subject = rendered.Subject,
+                    html = rendered.Html,
+                    text = rendered.Text,
+                    sample_recipient_name = previewRecipient?.name,
+                    sample_recipient_contact = previewRecipient?.contact_value,
+                    unresolved_placeholders = rendered.UnresolvedPlaceholders
+                }
             };
         }
 
         public async Task<CreateCampaignResponse> CreateAsync(CreateCampaignRequest request)
         {
-            // Validate topic
-            var topic = await _topicRepository.GetAll()
-                .FirstOrDefaultAsync(t => t.code == request.topic_code);
-            if (topic == null)
-                throw new KeyNotFoundException($"NotificationTopic with code '{request.topic_code}' not found");
+            var topic = await ResolveTopicAsync(request.topic_code);
 
-            // Validate template (optional)
-            NotificationTemplate? template = null;
-            if (!string.IsNullOrEmpty(request.template_code))
-            {
-                template = await _templateRepository.GetAll()
-                    .FirstOrDefaultAsync(t => t.code == request.template_code);
-                if (template == null)
-                    throw new KeyNotFoundException($"NotificationTemplate with code '{request.template_code}' not found");
-            }
+            var template = await ResolveTemplateAsync(topic, request.channel, request.template_code);
+            if (template == null)
+                throw new InvalidOperationException($"No active {request.channel} template found for topic '{request.topic_code}'");
 
             var status = request.scheduled_at.HasValue ? "Scheduled" : "Draft";
 
@@ -101,6 +126,9 @@ namespace ClinicApi.Services.Implementations
                 status = status,
                 scheduled_at = request.scheduled_at,
                 filter_criteria_json = JsonSerializer.Serialize(request.filters, JsonOptions),
+                payload_json = request.payload != null && request.payload.Count > 0
+                    ? JsonSerializer.Serialize(request.payload, JsonOptions)
+                    : null,
                 created_at = DateTime.UtcNow,
                 updated_at = DateTime.UtcNow,
                 created_by = request.initiated_by
@@ -146,9 +174,14 @@ namespace ClinicApi.Services.Implementations
                 .Select(r => r.person_id)
                 .ToList();
 
-            // Mark campaign as Running
-            campaign.status = "Running";
-            campaign.launched_at = DateTime.UtcNow;
+            var now = DateTime.UtcNow;
+            var scheduledFor = campaign.scheduled_at.HasValue && campaign.scheduled_at.Value > now
+                ? campaign.scheduled_at
+                : null;
+
+            // Mark campaign as Running unless it is explicitly queued for future delivery.
+            campaign.status = scheduledFor.HasValue ? "Scheduled" : "Running";
+            campaign.launched_at = now;
             campaign.updated_at = DateTime.UtcNow;
             await _campaignRepository.UpdateAsync(campaign);
             await _campaignRepository.SaveChangesAsync();
@@ -179,16 +212,51 @@ namespace ClinicApi.Services.Implementations
                 person_ids = eligiblePersonIds,
                 template_code = campaign.template?.code,
                 campaign_id = campaign.id,
+                scheduled_for = scheduledFor,
                 idempotency_key = $"campaign-launch-{campaign.id}",
-                initiated_by = campaign.created_by
+                initiated_by = campaign.created_by,
+                payload = DeserializePayload(campaign.payload_json)
             };
 
-            var result = await _orchestrator.DispatchAsync(dispatchRequest);
+            DispatchNotificationResponse result;
+            try
+            {
+                result = await _orchestrator.DispatchAsync(dispatchRequest);
+            }
+            catch
+            {
+                campaign.status = "Failed";
+                campaign.completed_at = DateTime.UtcNow;
+                campaign.updated_at = DateTime.UtcNow;
+                await _campaignRepository.UpdateAsync(campaign);
+                await _campaignRepository.SaveChangesAsync();
+                throw;
+            }
 
             _logger.LogInformation("Launched campaign {CampaignId}: {Eligible} eligible, {Excluded} excluded",
                 campaignId, result.eligible_count, result.excluded_count);
 
             return result;
+        }
+
+        public async Task<List<CampaignDetailResponse>> ListAsync(int limit = 50)
+        {
+            limit = Math.Clamp(limit, 1, 200);
+
+            var campaigns = await _campaignRepository.GetAll()
+                .Include(c => c.topic)
+                .Include(c => c.template)
+                .OrderByDescending(c => c.created_at)
+                .Take(limit)
+                .ToListAsync();
+
+            var results = new List<CampaignDetailResponse>();
+            foreach (var campaign in campaigns)
+            {
+                results.Add(await ToDetailResponseAsync(campaign, includeStats: true));
+            }
+
+            return results;
         }
 
         public async Task<CampaignDetailResponse> GetAsync(Guid campaignId)
@@ -201,6 +269,63 @@ namespace ClinicApi.Services.Implementations
             if (campaign == null)
                 throw new KeyNotFoundException("Campaign not found");
 
+            return await ToDetailResponseAsync(campaign, includeStats: true);
+        }
+
+        public async Task<CampaignStatsResponse> GetStatsAsync(Guid campaignId)
+        {
+            var campaign = await _campaignRepository.GetByIdAsync(campaignId);
+            if (campaign == null)
+                throw new KeyNotFoundException("Campaign not found");
+
+            var stats = await BuildStatsAsync(campaign);
+            await SyncCampaignStatusAsync(campaign, stats);
+            return stats;
+        }
+
+        private async Task<NotificationTopic> ResolveTopicAsync(string topicCode)
+        {
+            var candidates = NotificationTopicAliases.Candidates(topicCode);
+            var topic = await _topicRepository.GetAll()
+                .FirstOrDefaultAsync(t => candidates.Contains(t.code));
+
+            return topic ?? throw new KeyNotFoundException($"NotificationTopic with code '{topicCode}' not found");
+        }
+
+        private async Task<NotificationTemplate?> ResolveTemplateAsync(
+            NotificationTopic topic,
+            string channel,
+            string? templateCode)
+        {
+            if (!string.IsNullOrWhiteSpace(templateCode))
+            {
+                var template = await _templateRepository.GetAll()
+                    .FirstOrDefaultAsync(t => t.code == templateCode);
+                if (template == null)
+                    throw new KeyNotFoundException($"NotificationTemplate with code '{templateCode}' not found");
+                return template;
+            }
+
+            return await _templateRepository.GetAll()
+                .FirstOrDefaultAsync(t => t.topic_id == topic.id
+                    && t.channel == channel
+                    && t.is_active);
+        }
+
+        private static Dictionary<string, string>? DeserializePayload(string? payloadJson)
+        {
+            if (string.IsNullOrWhiteSpace(payloadJson))
+            {
+                return null;
+            }
+
+            return JsonSerializer.Deserialize<Dictionary<string, string>>(payloadJson, JsonOptions);
+        }
+
+        private async Task<CampaignDetailResponse> ToDetailResponseAsync(
+            NotificationCampaign campaign,
+            bool includeStats)
+        {
             return new CampaignDetailResponse
             {
                 id = campaign.id,
@@ -215,17 +340,15 @@ namespace ClinicApi.Services.Implementations
                 completed_at = campaign.completed_at,
                 description = campaign.description,
                 created_by = campaign.created_by,
-                created_at = campaign.created_at
+                created_at = campaign.created_at,
+                stats = includeStats ? await BuildStatsAsync(campaign) : null
             };
         }
 
-        public async Task<CampaignStatsResponse> GetStatsAsync(Guid campaignId)
+        private async Task<CampaignStatsResponse> BuildStatsAsync(NotificationCampaign campaign)
         {
-            var campaign = await _campaignRepository.GetByIdAsync(campaignId);
-            if (campaign == null)
-                throw new KeyNotFoundException("Campaign not found");
+            var campaignId = campaign.id;
 
-            // Get all notifications for this campaign
             var notifications = await _notificationRepository.GetAll()
                 .Where(n => n.campaign_id == campaignId)
                 .Select(n => n.id)
@@ -239,6 +362,13 @@ namespace ClinicApi.Services.Implementations
             var targeted = recipients.Count;
             var eligible = recipients.Count(r => r.delivery_status != "Suppressed");
             var excluded = recipients.Count(r => r.delivery_status == "Suppressed");
+            var successful = recipients.Count(r => SuccessStatuses.Contains(r.delivery_status));
+            var unsuccessful = recipients.Count(r => FailureStatuses.Contains(r.delivery_status));
+            var processed = successful + unsuccessful;
+            var totalToSend = eligible;
+            var isComplete = totalToSend == 0
+                ? campaign.status is "Completed" or "Cancelled" or "Failed" or "Partial"
+                : processed >= totalToSend;
 
             return new CampaignStatsResponse
             {
@@ -254,8 +384,66 @@ namespace ClinicApi.Services.Implementations
                 complained = recipients.Count(r => r.delivery_status == "Complained"),
                 opened = recipients.Count(r => r.delivery_status == "Opened"),
                 clicked = recipients.Count(r => r.delivery_status == "Clicked"),
-                failed = recipients.Count(r => r.delivery_status == "Failed")
+                failed = recipients.Count(r => r.delivery_status == "Failed"),
+                rejected = recipients.Count(r => r.delivery_status == "Rejected"),
+                total_to_send = totalToSend,
+                processed = processed,
+                successfully_sent = successful,
+                unsuccessful = unsuccessful,
+                progress_percent = totalToSend == 0 ? (isComplete ? 100 : 0) : Math.Round(processed * 100.0 / totalToSend, 1),
+                is_complete = isComplete
             };
+        }
+
+        private async Task SyncCampaignStatusAsync(NotificationCampaign campaign, CampaignStatsResponse stats)
+        {
+            if (campaign.status == "Draft" || campaign.status == "Cancelled")
+            {
+                return;
+            }
+
+            var desiredStatus = campaign.status;
+            DateTime? completedAt = campaign.completed_at;
+
+            if (stats.total_to_send == 0 && campaign.launched_at.HasValue)
+            {
+                desiredStatus = "Completed";
+                completedAt ??= DateTime.UtcNow;
+            }
+            else if (!stats.is_complete)
+            {
+                desiredStatus = campaign.scheduled_at.HasValue
+                    && campaign.scheduled_at.Value > DateTime.UtcNow
+                    && stats.processed == 0
+                        ? "Scheduled"
+                        : "Running";
+            }
+            else if (stats.successfully_sent > 0 && stats.unsuccessful == 0)
+            {
+                desiredStatus = "Completed";
+                completedAt ??= DateTime.UtcNow;
+            }
+            else if (stats.successfully_sent > 0 && stats.unsuccessful > 0)
+            {
+                desiredStatus = "Partial";
+                completedAt ??= DateTime.UtcNow;
+            }
+            else if (stats.unsuccessful > 0)
+            {
+                desiredStatus = "Failed";
+                completedAt ??= DateTime.UtcNow;
+            }
+
+            if (campaign.status == desiredStatus && campaign.completed_at == completedAt)
+            {
+                return;
+            }
+
+            campaign.status = desiredStatus;
+            campaign.completed_at = completedAt;
+            campaign.updated_at = DateTime.UtcNow;
+            await _campaignRepository.UpdateAsync(campaign);
+            await _campaignRepository.SaveChangesAsync();
         }
     }
 }

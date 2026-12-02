@@ -11,6 +11,7 @@ import { useToast } from "../../components/ui/toast";
 import Combobox from "../../components/ui/combobox";
 import { normalizeStaff } from "../../lib/normalizers";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../components/ui/select";
+import { useClinicDateTime } from "../../contexts/ClinicSettingsContext";
 
 export default function StaffPage() {
   const [staff, setStaff] = useState([]);
@@ -198,6 +199,7 @@ function CreateStaffDialog({ open, onClose, onCreated, initial, roles }) {
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
   const { notify } = useToast();
+  const clinicDateTime = useClinicDateTime();
 
   useEffect(() => {
     if (open) {
@@ -234,11 +236,7 @@ function CreateStaffDialog({ open, onClose, onCreated, initial, roles }) {
     if (!validate()) return;
     setLoading(true);
     try {
-      const dob = (() => {
-        if (!v.dob) return undefined;
-        const d = new Date(v.dob);
-        return isNaN(d) ? undefined : d.toISOString();
-      })();
+      const dob = v.dob ? clinicDateTime.dateOnlyToUtcIso(v.dob) : undefined;
       const genderToken = (() => {
         const raw = (v.gender ?? '').toString().trim();
         if (!raw) return undefined; // omit if empty

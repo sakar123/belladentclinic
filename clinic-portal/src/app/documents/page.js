@@ -7,6 +7,7 @@ import Input from '@/components/ui/input';
 import { useMemo, useState } from 'react';
 import { FileText, Image as ImageIcon, Paperclip, Download } from 'lucide-react';
 import Empty from '@/components/ui/empty';
+import { useClinicDateTime } from '@/contexts/ClinicSettingsContext';
 
 function iconFor(doc) {
   const name = (doc.file_name || doc.filename || '').toLowerCase();
@@ -17,12 +18,13 @@ function iconFor(doc) {
 }
 
 function DocCard({ d }) {
+  const clinicDateTime = useClinicDateTime();
   const p = d.patient?.person || {};
   const name = `${p.first_name || ''} ${p.last_name || ''}`.trim();
   const Icon = iconFor(d);
   const label = d.title || d.file_name || d.filename || `Document ${d.id}`;
   const date = d.created_at || d.uploaded_at || d.date_created || null;
-  const when = date ? new Date(date).toLocaleDateString() : '';
+  const when = date ? clinicDateTime.formatDate(date) : '';
   return (
     <Card className="hover:shadow-md transition-shadow">
       <CardContent className="p-4 flex items-center justify-between gap-4">

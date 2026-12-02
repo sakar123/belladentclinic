@@ -68,8 +68,9 @@ namespace ClinicApi.Services.Implementations
                 .ToListAsync();
 
             // Load topic for policy
+            var topicCandidates = NotificationTopicAliases.Candidates(topicCode);
             var topic = await _topicRepository.GetAll()
-                .FirstOrDefaultAsync(t => t.code == topicCode);
+                .FirstOrDefaultAsync(t => topicCandidates.Contains(t.code));
 
             // Load active contact methods for channel
             var contactMethods = await _contactMethodRepository.GetAll()

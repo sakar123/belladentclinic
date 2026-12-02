@@ -17,5 +17,6 @@ namespace ClinicApi.Models.DTOs.Notifications
         public string? description { get; set; }
         public string? created_by { get; set; }
         public DateTime created_at { get; set; }
+        public CampaignStatsResponse? stats { get; set; }
     }
 }

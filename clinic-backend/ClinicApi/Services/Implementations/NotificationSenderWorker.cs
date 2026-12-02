@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using ClinicApi.Data;
@@ -32,6 +33,12 @@ namespace ClinicApi.Services.Implementations
 
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
+            if (!_settings.Enabled)
+            {
+                _logger.LogInformation("NotificationSenderWorker disabled by configuration");
+                return;
+            }
+
             _logger.LogInformation("NotificationSenderWorker started. Polling every {Interval}s, batch size {BatchSize}",
                 _settings.PollingIntervalSeconds, _settings.BatchSize);
 
@@ -76,6 +83,7 @@ namespace ClinicApi.Services.Implementations
 
             // Track which notifications we touched so we can update their aggregate status
             var touchedNotificationIds = new HashSet<Guid>();
+            var touchedCampaignIds = new HashSet<Guid>();
 
             foreach (var recipient in recipients)
             {
@@ -83,6 +91,10 @@ namespace ClinicApi.Services.Implementations
 
                 var notification = recipient.notification!;
                 touchedNotificationIds.Add(notification.id);
+                if (notification.campaign_id.HasValue)
+                {
+                    touchedCampaignIds.Add(notification.campaign_id.Value);
+                }
 
                 // Mark processing
                 if (notification.status == "Queued")
@@ -98,6 +110,7 @@ namespace ClinicApi.Services.Implementations
                     recipient.failure_reason = $"Unsupported channel: {notification.channel}";
                     recipient.failed_at = DateTime.UtcNow;
                     recipient.updated_at = DateTime.UtcNow;
+                    AddProviderEvent(db, recipient, notification.provider, "Reject", recipient.failure_reason);
                     continue;
                 }
 
@@ -107,6 +120,7 @@ namespace ClinicApi.Services.Implementations
                     recipient.failure_reason = "No recipient address";
                     recipient.failed_at = DateTime.UtcNow;
                     recipient.updated_at = DateTime.UtcNow;
+                    AddProviderEvent(db, recipient, notification.provider, "Reject", recipient.failure_reason);
                     continue;
                 }
 
@@ -124,6 +138,7 @@ namespace ClinicApi.Services.Implementations
                     recipient.delivery_status = "Sent";
                     recipient.sent_at = DateTime.UtcNow;
                     recipient.provider_message_id = result.MessageId;
+                    AddProviderEvent(db, recipient, notification.provider, "Send", null, result.MessageId);
                     _logger.LogInformation("Sent email to {Address} for notification {NotificationId}",
                         recipient.recipient_address, notification.id);
                 }
@@ -132,6 +147,7 @@ namespace ClinicApi.Services.Implementations
                     recipient.delivery_status = "Failed";
                     recipient.failed_at = DateTime.UtcNow;
                     recipient.failure_reason = result.ErrorMessage;
+                    AddProviderEvent(db, recipient, notification.provider, "Reject", result.ErrorMessage);
                     _logger.LogWarning("Failed to send email to {Address} for notification {NotificationId}: {Error}",
                         recipient.recipient_address, notification.id, result.ErrorMessage);
                 }
@@ -145,6 +161,35 @@ namespace ClinicApi.Services.Implementations
             {
                 await UpdateNotificationStatusAsync(db, notificationId, ct);
             }
+
+            foreach (var campaignId in touchedCampaignIds)
+            {
+                await UpdateCampaignStatusAsync(db, campaignId, ct);
+            }
+        }
+
+        private static void AddProviderEvent(
+            DentalClinicContext db,
+            NotificationRecipient recipient,
+            string provider,
+            string eventType,
+            string? message,
+            string? providerMessageId = null)
+        {
+            db.NotificationProviderEvent.Add(new NotificationProviderEvent
+            {
+                id = Guid.NewGuid(),
+                notification_recipient_id = recipient.id,
+                provider = provider,
+                event_type = eventType,
+                event_time = DateTime.UtcNow,
+                payload = JsonSerializer.Serialize(new
+                {
+                    message,
+                    provider_message_id = providerMessageId
+                }),
+                created_at = DateTime.UtcNow
+            });
         }
 
         private static async Task UpdateNotificationStatusAsync(DentalClinicContext db, Guid notificationId, CancellationToken ct)
@@ -188,6 +233,59 @@ namespace ClinicApi.Services.Implementations
 
             notification.processed_at = DateTime.UtcNow;
             notification.updated_at = DateTime.UtcNow;
+            await db.SaveChangesAsync(ct);
+        }
+
+        private static async Task UpdateCampaignStatusAsync(DentalClinicContext db, Guid campaignId, CancellationToken ct)
+        {
+            var campaign = await db.NotificationCampaign
+                .FirstOrDefaultAsync(c => c.id == campaignId, ct);
+
+            if (campaign == null || campaign.status is "Draft" or "Cancelled")
+                return;
+
+            var recipients = await db.NotificationRecipient
+                .Include(r => r.notification)
+                .Where(r => r.notification != null && r.notification.campaign_id == campaignId)
+                .ToListAsync(ct);
+
+            var deliverable = recipients
+                .Where(r => r.delivery_status != "Suppressed")
+                .ToList();
+
+            if (deliverable.Count == 0)
+            {
+                campaign.status = "Completed";
+                campaign.completed_at ??= DateTime.UtcNow;
+                campaign.updated_at = DateTime.UtcNow;
+                await db.SaveChangesAsync(ct);
+                return;
+            }
+
+            if (deliverable.Any(r => r.delivery_status == "Queued"))
+            {
+                campaign.status = campaign.scheduled_at.HasValue
+                    && campaign.scheduled_at.Value > DateTime.UtcNow
+                    && deliverable.All(r => r.sent_at == null && r.failed_at == null)
+                        ? "Scheduled"
+                        : "Running";
+                campaign.updated_at = DateTime.UtcNow;
+                await db.SaveChangesAsync(ct);
+                return;
+            }
+
+            var successCount = deliverable.Count(r =>
+                r.delivery_status is "Sent" or "Delivered" or "Opened" or "Clicked");
+            var failureCount = deliverable.Count(r =>
+                r.delivery_status is "Failed" or "Bounced" or "Complained" or "Rejected");
+
+            campaign.status = successCount > 0 && failureCount == 0
+                ? "Completed"
+                : successCount > 0 && failureCount > 0
+                    ? "Partial"
+                    : "Failed";
+            campaign.completed_at ??= DateTime.UtcNow;
+            campaign.updated_at = DateTime.UtcNow;
             await db.SaveChangesAsync(ct);
         }
     }

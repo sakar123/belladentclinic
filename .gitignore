@@ -65,6 +65,10 @@ appsettings*.json
 # Testing/Coverage
 coverage/
 *.trx # .NET test results
+e2e/.auth/
+e2e/artifacts/
+e2e/test-results/
+e2e/playwright-report/
 
 # Docker specific (already in some subfolders, but good to have in root for consistency)
 # If there are any locally built images or volumes that shouldn't be committed

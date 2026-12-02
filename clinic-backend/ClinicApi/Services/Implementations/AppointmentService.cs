@@ -23,6 +23,7 @@ namespace ClinicApi.Services.Implementations
         private readonly IPatientService _patientService;
         private readonly ILogger<AppointmentService> _logger;
         private readonly INotificationOrchestrator _notificationOrchestrator;
+        private readonly IClinicDateTimeService _clinicDateTime;
 
         public AppointmentService(
             IRepository<Appointment> appointmentRepository,
@@ -31,7 +32,8 @@ namespace ClinicApi.Services.Implementations
             IRepository<Staff> staffRepository,
             IPatientService patientService,
             ILogger<AppointmentService> logger,
-            INotificationOrchestrator notificationOrchestrator)
+            INotificationOrchestrator notificationOrchestrator,
+            IClinicDateTimeService? clinicDateTime = null)
         {
             _appointmentRepository = appointmentRepository;
             _statusRepository = statusRepository;
@@ -40,6 +42,7 @@ namespace ClinicApi.Services.Implementations
             _patientService = patientService;
             _logger = logger;
             _notificationOrchestrator = notificationOrchestrator;
+            _clinicDateTime = clinicDateTime ?? new ClinicDateTimeService();
         }
 
         public async Task<Appointment> CreateAppointmentFromLandingPageAsync(LandingPageAppointmentRequestDto request)
@@ -88,7 +91,7 @@ namespace ClinicApi.Services.Implementations
             var newAppointment = new Appointment
             {
                 id = Guid.NewGuid(),
-                appointment_start_time = appointmentDateTime.ToUniversalTime(),
+                appointment_start_time = _clinicDateTime.FromClinicTimeToUtc(appointmentDateTime),
                 duration_minutes = 30, // Default duration
                 reason_for_visit = request.Message,
                 created_at = DateTime.UtcNow,
@@ -306,8 +309,9 @@ namespace ClinicApi.Services.Implementations
                     idempotency_key = idempotencyKey ?? $"appt-confirm-{appointment.id}",
                     payload = new Dictionary<string, string>
                     {
-                        ["appointment_date"] = appointment.appointment_start_time.ToString("yyyy-MM-dd"),
-                        ["appointment_time"] = appointment.appointment_start_time.ToString("HH:mm")
+                        ["appointment_date"] = _clinicDateTime.FormatDate(appointment.appointment_start_time),
+                        ["appointment_time"] = _clinicDateTime.FormatTime(appointment.appointment_start_time),
+                        ["appointment_time_zone"] = _clinicDateTime.TimeZoneAbbreviation(appointment.appointment_start_time)
                     },
                     initiated_by = "system"
                 });

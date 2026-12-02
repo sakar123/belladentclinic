@@ -154,6 +154,8 @@ try
     builder.Services.AddScoped<IStaffService, StaffService>();
     builder.Services.AddScoped<IToothService, ToothService>();
     builder.Services.AddScoped<ITreatmentService, TreatmentService>();
+    builder.Services.AddScoped<IClinicSettingsService, ClinicSettingsService>();
+    builder.Services.AddScoped<IClinicDateTimeService, ClinicDateTimeService>();
     builder.Services.AddScoped<IEmailService, EmailService>();
     builder.Services.AddScoped<IGoogleReviewsService, GoogleReviewsService>();
     builder.Services.AddScoped<IOdontogramSnapshotService, OdontogramSnapshotService>();

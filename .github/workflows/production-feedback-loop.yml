@@ -1,0 +1,134 @@
+name: Production Feedback Loop
+
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+  workflow_run:
+    workflows:
+      - Deploy ClinicApi (PROD) via S3 + SSM
+      - Deploy Clinic Portal (PROD) via S3 + SSM
+      - Clinic Landing Page CI/CD (AWS) - OIDC
+    branches: [main]
+    types: [completed]
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: production-feedback-loop
+  cancel-in-progress: false
+
+jobs:
+  production-observation:
+    name: Read-only production observation
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      E2E_START_APPS: 'false'
+      E2E_STRICT_CONSOLE: 'true'
+      E2E_PRODUCTION_LANDING_URL: ${{ vars.E2E_PRODUCTION_LANDING_URL || 'https://belladentclinic.com' }}
+      E2E_PRODUCTION_PORTAL_URL: ${{ vars.E2E_PRODUCTION_PORTAL_URL || 'https://portal.belladentclinic.com' }}
+      E2E_PRODUCTION_API_URL: ${{ vars.E2E_PRODUCTION_API_URL || 'https://api.belladentclinic.com/api' }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+      - run: npm ci
+        working-directory: e2e
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+        working-directory: e2e
+      - name: Run read-only production tests and UX audit
+        id: synthetic
+        continue-on-error: true
+        run: npm run test:production
+        working-directory: e2e
+      - name: Build improvement report
+        id: feedback
+        if: always()
+        run: npm run feedback:build
+        working-directory: e2e
+      - name: Upload traces, screenshots, video, and UX findings
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: production-feedback-${{ github.run_id }}
+          path: e2e/artifacts
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Reconcile production feedback issues
+        if: always()
+        uses: actions/github-script@v8
+        env:
+          SYNTHETIC_OUTCOME: ${{ steps.synthetic.outcome }}
+          HAS_FINDINGS: ${{ steps.feedback.outputs.has_findings }}
+          FEEDBACK_FINGERPRINT: ${{ steps.feedback.outputs.fingerprint }}
+          HIGH_COUNT: ${{ steps.feedback.outputs.high_count }}
+          FEEDBACK_PATH: e2e/artifacts/feedback.md
+        with:
+          script: |
+            const fs = require('fs');
+            const { owner, repo } = context.repo;
+            const runUrl = `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`;
+
+            async function ensureLabel(name, color, description) {
+              try {
+                await github.rest.issues.getLabel({ owner, repo, name });
+              } catch (error) {
+                if (error.status !== 404) throw error;
+                await github.rest.issues.createLabel({ owner, repo, name, color, description });
+              }
+            }
+
+            async function findIssue(label, title) {
+              const issues = await github.paginate(github.rest.issues.listForRepo, { owner, repo, state: 'open', labels: label, per_page: 100 });
+              return issues.find((issue) => !issue.pull_request && issue.title === title);
+            }
+
+            async function closeIssue(issue, message) {
+              if (!issue) return;
+              await github.rest.issues.createComment({ owner, repo, issue_number: issue.number, body: message });
+              await github.rest.issues.update({ owner, repo, issue_number: issue.number, state: 'closed', state_reason: 'completed' });
+            }
+
+            await ensureLabel('production-monitor', 'B60205', 'Continuous production availability and runtime monitoring');
+            await ensureLabel('ux-feedback', '1D76DB', 'Continuous usability and accessibility improvements');
+
+            const failureTitle = '[Production] Synthetic monitoring failure';
+            const failureIssue = await findIssue('production-monitor', failureTitle);
+            if (process.env.SYNTHETIC_OUTCOME !== 'success') {
+              const body = `The read-only production monitor failed.\n\nRun: ${runUrl}\n\nDownload the Playwright artifact for traces, screenshots, video, JUnit output, and browser diagnostics. No production data mutation is performed by this workflow.`;
+              if (failureIssue) {
+                await github.rest.issues.update({ owner, repo, issue_number: failureIssue.number, body });
+              } else {
+                await github.rest.issues.create({ owner, repo, title: failureTitle, body, labels: ['production-monitor'] });
+              }
+            } else {
+              await closeIssue(failureIssue, `Production checks recovered: ${runUrl}`);
+            }
+
+            const uxTitle = '[UX] Continuous production improvement findings';
+            const uxIssue = await findIssue('ux-feedback', uxTitle);
+            const hasFindings = process.env.HAS_FINDINGS === 'true';
+            if (hasFindings) {
+              const report = fs.existsSync(process.env.FEEDBACK_PATH) ? fs.readFileSync(process.env.FEEDBACK_PATH, 'utf8') : 'UX findings were generated; see the workflow artifact.';
+              const fingerprint = process.env.FEEDBACK_FINGERPRINT || 'unknown';
+              const body = `${report}\n\nLatest evidence: ${runUrl}\n\n<!-- fingerprint:${fingerprint} -->`;
+              if (uxIssue) {
+                if (!uxIssue.body?.includes(`fingerprint:${fingerprint}`)) {
+                  await github.rest.issues.update({ owner, repo, issue_number: uxIssue.number, body });
+                }
+              } else {
+                await github.rest.issues.create({ owner, repo, title: uxTitle, body, labels: ['ux-feedback'] });
+              }
+            } else if (process.env.SYNTHETIC_OUTCOME === 'success') {
+              await closeIssue(uxIssue, `The current automated UX audit has no remaining findings: ${runUrl}`);
+            }
+      - name: Preserve failing monitor status
+        if: steps.synthetic.outcome != 'success'
+        run: exit 1

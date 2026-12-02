@@ -31,6 +31,7 @@ namespace ClinicApi.Models.DTOs
         public DateTime? completed_at { get; set; }
 
         public string? description { get; set; }
+        public string? payload_json { get; set; }
 
         public DateTime created_at { get; set; }
         public DateTime updated_at { get; set; }

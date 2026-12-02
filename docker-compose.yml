@@ -33,6 +33,16 @@ services:
     environment:
       # Use the service name 'db' as host inside the Docker network
       ConnectionStrings__clinicDbConnection: Host=db;Port=5433;Database=clinic_db;Username=clinic_backend_user;Password=pD7pr;
+      EmailSettings__SmtpHost: ${SMTP_HOST:-sandbox.smtp.mailtrap.io}
+      EmailSettings__SmtpPort: ${SMTP_PORT:-2525}
+      EmailSettings__SmtpUser: ${SMTP_USERNAME:-}
+      EmailSettings__SmtpPass: ${SMTP_PASSWORD:-}
+      EmailSettings__From: ${EMAIL_FROM:-noreply@belladentclinic.com}
+      EmailSettings__FromName: ${EMAIL_FROM_NAME:-BellaDent Dental Clinic}
+      MAILTRAP_HOST: ${MAILTRAP_HOST:-}
+      MAILTRAP_PORT: ${MAILTRAP_PORT:-}
+      MAILTRAP_USERNAME: ${MAILTRAP_USERNAME:-}
+      MAILTRAP_PASSWORD: ${MAILTRAP_PASSWORD:-}
     depends_on:
       db:
         condition: service_healthy

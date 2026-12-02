@@ -12,6 +12,7 @@ import {
   YAxis,
   Tooltip,
 } from "recharts";
+import { useClinicDateTime } from "@/contexts/ClinicSettingsContext";
 
 function Stat({ icon: Icon, label, value, sub }) {
   return (
@@ -33,34 +34,29 @@ function Stat({ icon: Icon, label, value, sub }) {
 }
 
 export default function Home() {
+  const clinicDateTime = useClinicDateTime();
   const { data: patients } = useSWR("dashboard-patients", () => api.patient.getAll());
   const { data: appointments } = useSWR("dashboard-appointments", () => api.appointment.getAll());
   const { data: invoices } = useSWR("dashboard-billing", () => api.billing.getAll());
 
-  const now = new Date();
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-  const sevenDays = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 7);
+  const todayKey = clinicDateTime.todayKey();
+  const next7EndKey = clinicDateTime.addDaysToYmd(todayKey, 7);
 
   const apptsToday = (appointments || []).filter((a) => {
-    const t = new Date(a.appointment_start_time);
-    return t >= startOfToday && t < endOfToday;
+    return clinicDateTime.dateKey(a.appointment_start_time) === todayKey;
   });
   const apptsNext7 = (appointments || []).filter((a) => {
-    const t = new Date(a.appointment_start_time);
-    return t >= startOfToday && t < sevenDays;
+    const key = clinicDateTime.dateKey(a.appointment_start_time);
+    return key >= todayKey && key < next7EndKey;
   });
 
   // Build last 7 days series
   const series = Array.from({ length: 7 }, (_, i) => {
-    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (6 - i));
-    const dayStart = new Date(d.getFullYear(), d.getMonth(), d.getDate());
-    const dayEnd = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
+    const key = clinicDateTime.addDaysToYmd(todayKey, -(6 - i));
     const count = (appointments || []).filter((a) => {
-      const t = new Date(a.appointment_start_time);
-      return t >= dayStart && t < dayEnd;
+      return clinicDateTime.dateKey(a.appointment_start_time) === key;
     }).length;
-    return { label: `${d.getMonth() + 1}/${d.getDate()}`, value: count };
+    return { label: clinicDateTime.formatDateFromYmd(key, { style: "short" }).replace(" BS", ""), value: count };
   });
 
   return (
@@ -107,8 +103,7 @@ export default function Home() {
                 .sort((a, b) => new Date(a.appointment_start_time) - new Date(b.appointment_start_time))
                 .slice(0, 6)
               ).map((a) => {
-                const t = new Date(a.appointment_start_time);
-                const when = `${t.toLocaleDateString()} ${t.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+                const when = clinicDateTime.formatDateTime(a.appointment_start_time);
                 const p = a.patient?.person;
                 const s = a.staff?.person;
                 return (

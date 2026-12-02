@@ -2,12 +2,15 @@
 import { useMemo } from "react";
 import Input from "../ui/input";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "../ui/select";
+import { useClinicDateTime } from "../../contexts/ClinicSettingsContext";
 
 export default function AudienceFilterForm({ audienceType, filters, setFilters, roles = [], specialties = [] }) {
+  const clinicDateTime = useClinicDateTime();
   const roleOptions = useMemo(() => roles.map(r => ({ value: r.id, label: r.name })), [roles]);
   const specialtyOptions = useMemo(() => specialties.map(s => ({ value: s.id, label: s.name })), [specialties]);
 
   const update = (key, val) => setFilters(prev => ({ ...prev, [key]: val }));
+  const updateClinicDateTime = (key, value) => update(key, value ? clinicDateTime.fromDateTimeInputToUtcIso(value) : null);
 
   if (audienceType === 'Staff') {
     return (
@@ -85,12 +88,20 @@ export default function AudienceFilterForm({ audienceType, filters, setFilters, 
         <Input type="number" min={0} placeholder="e.g. 90" value={filters.inactiveSinceDays || ''} onChange={(e) => update('inactiveSinceDays', e.target.value ? Number(e.target.value) : null)} />
       </div>
       <div>
-        <div className="text-xs text-app-muted mb-1">Appointments between (start)</div>
-        <Input type="datetime-local" value={filters.appointmentBetweenStart || ''} onChange={(e) => update('appointmentBetweenStart', e.target.value || null)} />
+        <div className="text-xs text-app-muted mb-1">Appointments between (start, {clinicDateTime.timeZone.shortLabel})</div>
+        <Input
+          type="datetime-local"
+          value={filters.appointmentBetweenStart ? clinicDateTime.toDateTimeInputValue(filters.appointmentBetweenStart) : ''}
+          onChange={(e) => updateClinicDateTime('appointmentBetweenStart', e.target.value)}
+        />
       </div>
       <div>
-        <div className="text-xs text-app-muted mb-1">Appointments between (end)</div>
-        <Input type="datetime-local" value={filters.appointmentBetweenEnd || ''} onChange={(e) => update('appointmentBetweenEnd', e.target.value || null)} />
+        <div className="text-xs text-app-muted mb-1">Appointments between (end, {clinicDateTime.timeZone.shortLabel})</div>
+        <Input
+          type="datetime-local"
+          value={filters.appointmentBetweenEnd ? clinicDateTime.toDateTimeInputValue(filters.appointmentBetweenEnd) : ''}
+          onChange={(e) => updateClinicDateTime('appointmentBetweenEnd', e.target.value)}
+        />
       </div>
     </div>
   );

@@ -25,6 +25,7 @@ import Empty from '@/components/ui/empty';
 import Dialog, { DialogBody, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useToast } from '@/components/ui/toast';
+import { useClinicDateTime } from '@/contexts/ClinicSettingsContext';
 
 const QUEUES = [
   { key: 'all', label: 'All' },
@@ -63,9 +64,8 @@ function parseDate(value) {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
-function dateLabel(value) {
-  const date = parseDate(value);
-  return date ? date.toLocaleDateString() : '-';
+function dateLabel(value, clinicDateTime) {
+  return clinicDateTime?.formatDateOnly(value) || '-';
 }
 
 function startOfToday() {
@@ -189,7 +189,7 @@ function sortRows(rows, sortKey) {
   });
 }
 
-function exportCsv(rows) {
+function exportCsv(rows, dateKey) {
   const header = ['Invoice', 'Patient', 'Issue Date', 'Due Date', 'Status', 'Total', 'Paid', 'Balance'];
   const body = rows.map((row) => [
     row.id,
@@ -208,7 +208,7 @@ function exportCsv(rows) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = `billing-${new Date().toISOString().slice(0, 10)}.csv`;
+  link.download = `billing-${dateKey}.csv`;
   link.click();
   URL.revokeObjectURL(url);
 }
@@ -251,7 +251,7 @@ function AgingBar({ label, value, total, tone }) {
   );
 }
 
-function InvoiceInspector({ row, onRecordPayment, onMarkPaid, onReminder, onOpenInvoice }) {
+function InvoiceInspector({ row, clinicDateTime, onRecordPayment, onMarkPaid, onReminder, onOpenInvoice }) {
   if (!row) {
     return (
       <Card className="h-full rounded-lg">
@@ -277,7 +277,7 @@ function InvoiceInspector({ row, onRecordPayment, onMarkPaid, onReminder, onOpen
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <CardTitle className="truncate">Invoice {String(row.id || '').slice(0, 8)}</CardTitle>
-            <div className="mt-1 text-sm text-app-muted">{dateLabel(row.issueDate)} issued</div>
+            <div className="mt-1 text-sm text-app-muted">{dateLabel(row.issueDate, clinicDateTime)} issued</div>
           </div>
           <StatusBadge state={row.state} />
         </div>
@@ -298,7 +298,7 @@ function InvoiceInspector({ row, onRecordPayment, onMarkPaid, onReminder, onOpen
         <div className="grid grid-cols-2 gap-3 text-sm">
           <div>
             <div className="text-xs text-app-muted">Due</div>
-            <div className={cn('mt-1 font-medium', row.state.tone === 'bad' && 'text-rose-700')}>{dateLabel(row.dueDate)}</div>
+            <div className={cn('mt-1 font-medium', row.state.tone === 'bad' && 'text-rose-700')}>{dateLabel(row.dueDate, clinicDateTime)}</div>
             <div className="text-xs text-app-muted">{dueCopy(row.state)}</div>
           </div>
           <div>
@@ -359,6 +359,7 @@ function InvoiceInspector({ row, onRecordPayment, onMarkPaid, onReminder, onOpen
 export default function BillingPage() {
   const router = useRouter();
   const { notify } = useToast();
+  const clinicDateTime = useClinicDateTime();
   const { data: billings, error, mutate, isValidating } = useSWR('billings', () => api.billing.getAll());
   const { data: patients } = useSWR('patients-mini', () => api.patient.getAll());
 
@@ -448,12 +449,12 @@ export default function BillingPage() {
   };
 
   const createBilling = async () => {
-    const today = new Date();
-    const due = newDue ? new Date(newDue) : new Date(today.getFullYear(), today.getMonth(), today.getDate() + 30);
+    const todayKey = clinicDateTime.todayKey();
+    const dueKey = newDue || clinicDateTime.addDaysToYmd(todayKey, 30);
     const created = await api.billing.create({
       patient_id: newPatientId,
-      issue_date: today.toISOString(),
-      due_date: due.toISOString(),
+      issue_date: clinicDateTime.dateOnlyToUtcIso(todayKey),
+      due_date: clinicDateTime.dateOnlyToUtcIso(dueKey),
       total_amount: Number(newAmount || 0),
       amount_paid: 0,
       status: 'Open',
@@ -549,7 +550,7 @@ export default function BillingPage() {
           <Button variant="outline" onClick={() => mutate()}>
             <RefreshCw size={16} className={isValidating ? 'animate-spin' : ''} /> Refresh
           </Button>
-          <Button variant="outline" disabled={filteredRows.length === 0} onClick={() => exportCsv(filteredRows)}>
+          <Button variant="outline" disabled={filteredRows.length === 0} onClick={() => exportCsv(filteredRows, clinicDateTime.todayKey())}>
             <Download size={16} /> Export
           </Button>
           <Button onClick={() => setNewOpen(true)}>
@@ -650,7 +651,7 @@ export default function BillingPage() {
                           <div className="text-xs text-app-muted">Invoice {String(row.id || '').slice(0, 8)}</div>
                         </td>
                         <td className="px-4 py-3">
-                          <div className="font-medium">{dateLabel(row.dueDate)}</div>
+                          <div className="font-medium">{dateLabel(row.dueDate, clinicDateTime)}</div>
                           <div className={cn('text-xs text-app-muted', row.state.tone === 'bad' && 'font-medium text-rose-700')}>
                             {dueCopy(row.state)}
                           </div>
@@ -685,6 +686,7 @@ export default function BillingPage() {
         <div className="space-y-4">
           <InvoiceInspector
             row={selectedRow}
+            clinicDateTime={clinicDateTime}
             onRecordPayment={() => openPaymentDialog(selectedRow)}
             onMarkPaid={() => markPaid(selectedRow)}
             onReminder={() => sendReminder(selectedRow)}

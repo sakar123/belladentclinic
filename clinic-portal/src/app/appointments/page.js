@@ -10,6 +10,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { CalendarDays, Clock, User, UserCog, Filter, ChevronLeft, ChevronRight } from 'lucide-react';
 import Input from '@/components/ui/input';
 import Empty from '@/components/ui/empty';
+import { useClinicDateTime } from '@/contexts/ClinicSettingsContext';
 
 function StatusPill({ text }) {
   const normalized = (text || '').toLowerCase();
@@ -21,10 +22,9 @@ function StatusPill({ text }) {
   return <span className={`px-2 py-1 rounded text-xs font-medium ${theme}`}>{text || '—'}</span>;
 }
 
-function AppointmentCard({ a, statuses, people, staffList }) {
+function AppointmentCard({ a, statuses, people, staffList, clinicDateTime }) {
   const p = a.patient?.person || people?.find(x => x.id === (a.patient?.id || a.patient_id))?.person || {};
   const s = a.staff?.person || staffList?.find(x => x.id === (a.staff?.id || a.staff_id))?.person || {};
-  const when = new Date(a.appointment_start_time);
   const sid = a.status_id || a.status?.id;
   const statusName = (statuses || []).find(st => st.id === sid)?.name || a.status?.name || '—';
   return (
@@ -33,7 +33,7 @@ function AppointmentCard({ a, statuses, people, staffList }) {
         <div className="min-w-0">
           <div className="text-sm text-app-muted flex items-center gap-2">
             <CalendarDays size={16} />
-            {when.toLocaleDateString()} · <Clock size={16} /> {when.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+            {clinicDateTime.formatDate(a.appointment_start_time)} · <Clock size={16} /> {clinicDateTime.formatTime(a.appointment_start_time)}
           </div>
           <div className="mt-1 font-medium truncate flex items-center gap-2">
             <User size={16} className="text-app-muted" />
@@ -54,6 +54,7 @@ function AppointmentCard({ a, statuses, people, staffList }) {
 
 export default function AppointmentsPage() {
   const router = useRouter();
+  const clinicDateTime = useClinicDateTime();
   const { data, error } = useSWR('appointments', () => api.appointment.getAll());
   const { data: statuses } = useSWR('appointment-status', () => api.lookup.appointmentStatus.getAll());
   const { data: people } = useSWR('patients', () => api.patient.getAll());
@@ -61,7 +62,7 @@ export default function AppointmentsPage() {
   const [q, setQ] = useState('');
   const [activeStatusIds, setActiveStatusIds] = useState(new Set());
   const [viewMode, setViewMode] = useState('week'); // 'cards' | 'day' | 'week' | 'month'
-  const [refDate, setRefDate] = useState(new Date().toISOString().slice(0,10));
+  const [refDate, setRefDate] = useState(() => clinicDateTime.todayKey());
 
   const toggleStatus = (id) => {
     setActiveStatusIds(prev => {
@@ -151,8 +152,7 @@ export default function AppointmentsPage() {
                     const d = typeof refDate === 'string' ? parseYmdLocal(refDate) : new Date(refDate);
                     const start = startOfWeek(d);
                     const end = addDays(start, 6);
-                    const fmt = (x) => x.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-                    return `${fmt(start)} – ${fmt(end)}, ${end.getFullYear()}`;
+                    return `${clinicDateTime.formatDateFromYmd(ymd(start), { style: 'short' })} - ${clinicDateTime.formatDateFromYmd(ymd(end), { style: 'short' })}`;
                   })()}
                 </span>
               )}
@@ -201,7 +201,7 @@ export default function AppointmentsPage() {
         <>
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
             {filtered.map((a) => (
-              <AppointmentCard key={a.id} a={a} statuses={statuses || []} people={people || []} staffList={staffList || []} />
+              <AppointmentCard key={a.id} a={a} statuses={statuses || []} people={people || []} staffList={staffList || []} clinicDateTime={clinicDateTime} />
             ))}
           </div>
           {filtered.length === 0 && (
@@ -211,23 +211,23 @@ export default function AppointmentsPage() {
       )}
 
       {viewMode === 'day' && (
-        <DayView appointments={filtered} refDate={refDate} statuses={statuses||[]} people={people||[]} staffList={staffList||[]} onSchedule={(dateStr, timeStr) => {
+        <DayView appointments={filtered} refDate={refDate} statuses={statuses||[]} people={people||[]} staffList={staffList||[]} clinicDateTime={clinicDateTime} onSchedule={(dateStr, timeStr) => {
           const params = new URLSearchParams({ date: dateStr }); if (timeStr) params.set('time', timeStr);
           router.push(`/appointments/new?${params.toString()}`);
         }} />
       )}
       {viewMode === 'week' && (
-        <WeekView appointments={filtered} refDate={refDate} statuses={statuses||[]} people={people||[]} staffList={staffList||[]} onSchedule={(dateStr) => router.push(`/appointments/new?date=${dateStr}`)} />
+        <WeekView appointments={filtered} refDate={refDate} statuses={statuses||[]} people={people||[]} staffList={staffList||[]} clinicDateTime={clinicDateTime} onSchedule={(dateStr) => router.push(`/appointments/new?date=${dateStr}`)} />
       )}
       {viewMode === 'month' && (
-        <MonthView appointments={filtered} refDate={refDate} statuses={statuses||[]} people={people||[]} staffList={staffList||[]} onSchedule={(dateStr) => router.push(`/appointments/new?date=${dateStr}`)} />
+        <MonthView appointments={filtered} refDate={refDate} statuses={statuses||[]} people={people||[]} staffList={staffList||[]} clinicDateTime={clinicDateTime} onSchedule={(dateStr) => router.push(`/appointments/new?date=${dateStr}`)} />
       )}
     </div>
   );
 }
 
-function fmtTime(dt) {
-  try { const d = new Date(dt); return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); } catch { return ''; }
+function fmtTime(dt, clinicDateTime) {
+  return clinicDateTime?.formatTime(dt) || '';
 }
 function parseYmdLocal(s) {
   // Parse 'YYYY-MM-DD' as local date (not UTC)
@@ -249,13 +249,13 @@ function startOfWeek(date) {
 function addDays(date, n) { const d = typeof date === 'string' ? parseYmdLocal(date) : new Date(date); d.setDate(d.getDate()+n); return d; }
 function daysInMonth(y, m) { return new Date(y, m+1, 0).getDate(); }
 
-function DayView({ appointments, refDate, statuses, people, staffList, onSchedule }) {
-  const dayKey = refDate || new Date().toISOString().slice(0,10);
-  const items = appointments.filter(a => ymd(a.appointment_start_time) === dayKey).sort((a,b) => new Date(a.appointment_start_time)-new Date(b.appointment_start_time));
+function DayView({ appointments, refDate, statuses, people, staffList, clinicDateTime, onSchedule }) {
+  const dayKey = refDate || clinicDateTime.todayKey();
+  const items = appointments.filter(a => clinicDateTime.dateKey(a.appointment_start_time) === dayKey).sort((a,b) => new Date(a.appointment_start_time)-new Date(b.appointment_start_time));
   const handleEmptyClick = () => { onSchedule?.(dayKey); };
   if (items.length === 0) return (
     <div className="rounded border border-app-border p-6 text-center cursor-pointer hover:bg-app-bg/50" onClick={handleEmptyClick} title="Click to schedule">
-      <Empty title="No appointments" subtitle={new Date(dayKey).toDateString()} />
+      <Empty title="No appointments" subtitle={clinicDateTime.formatDateFromYmd(dayKey)} />
       <div className="text-xs text-app-muted mt-2">Click to schedule on this day</div>
     </div>
   );
@@ -263,17 +263,17 @@ function DayView({ appointments, refDate, statuses, people, staffList, onSchedul
     <div className="space-y-2 rounded border border-app-border p-2 cursor-pointer hover:bg-app-bg/40" onClick={handleEmptyClick} title="Click empty area to schedule">
       {items.map(a => (
         <div key={a.id} onClick={(e) => e.stopPropagation()}>
-          <AppointmentCard a={a} statuses={statuses} people={people} staffList={staffList} />
+          <AppointmentCard a={a} statuses={statuses} people={people} staffList={staffList} clinicDateTime={clinicDateTime} />
         </div>
       ))}
     </div>
   );
 }
 
-function WeekView({ appointments, refDate, statuses, people, staffList, onSchedule }) {
+function WeekView({ appointments, refDate, statuses, people, staffList, clinicDateTime, onSchedule }) {
   const base = startOfWeek(refDate || new Date());
   const days = Array.from({length:7}, (_,i) => addDays(base, i));
-  const groups = days.map(d => ({ date: d, key: ymd(d), items: appointments.filter(a => ymd(a.appointment_start_time)===ymd(d)).sort((a,b)=>new Date(a.appointment_start_time)-new Date(b.appointment_start_time)) }));
+  const groups = days.map(d => ({ date: d, key: ymd(d), items: appointments.filter(a => clinicDateTime.dateKey(a.appointment_start_time)===ymd(d)).sort((a,b)=>new Date(a.appointment_start_time)-new Date(b.appointment_start_time)) }));
   return (
     <div className="grid grid-cols-1 md:grid-cols-7 gap-3">
       {groups.map(g => (
@@ -284,7 +284,7 @@ function WeekView({ appointments, refDate, statuses, people, staffList, onSchedu
           title="Click empty area to schedule"
         >
           <div className="text-xs font-medium mb-2 flex items-center justify-between">
-            <span>{g.date.toLocaleDateString(undefined,{ weekday:'short', month:'short', day:'numeric' })}</span>
+            <span>{clinicDateTime.formatWeekdayFromYmd(g.key)} {clinicDateTime.formatDateFromYmd(g.key, { style: 'short' })}</span>
           </div>
           {g.items.length === 0 && <div className="text-xs text-app-muted">No appts</div>}
           <div className="space-y-2">
@@ -292,7 +292,7 @@ function WeekView({ appointments, refDate, statuses, people, staffList, onSchedu
               const p = a.patient?.person || people?.find(x => x.id === (a.patient?.id || a.patient_id))?.person || {};
               return (
                 <Link key={a.id} href={`/appointments/${a.id}`} className="block rounded border border-app-border hover:bg-app-bg p-2" onClick={(e) => e.stopPropagation()}>
-                  <div className="text-xs font-medium">{fmtTime(a.appointment_start_time)} · {(p.first_name||'')+' '+(p.last_name||'')}</div>
+                  <div className="text-xs font-medium">{fmtTime(a.appointment_start_time, clinicDateTime)} · {(p.first_name||'')+' '+(p.last_name||'')}</div>
                   {a.reason_for_visit && <div className="text-xs text-app-muted truncate">{a.reason_for_visit}</div>}
                 </Link>
               );
@@ -304,7 +304,7 @@ function WeekView({ appointments, refDate, statuses, people, staffList, onSchedu
   );
 }
 
-function MonthView({ appointments, refDate, statuses, people, staffList, onSchedule }) {
+function MonthView({ appointments, refDate, statuses, people, staffList, clinicDateTime, onSchedule }) {
   const base = refDate ? parseYmdLocal(refDate) : new Date();
   const year = base.getFullYear(); const month = base.getMonth();
   const first = new Date(year, month, 1);
@@ -317,7 +317,7 @@ function MonthView({ appointments, refDate, statuses, people, staffList, onSched
   }
   const grouped = cells.map(date => {
     const key = ymd(date);
-    const items = appointments.filter(a => ymd(a.appointment_start_time)===key).sort((a,b)=>new Date(a.appointment_start_time)-new Date(b.appointment_start_time));
+    const items = appointments.filter(a => clinicDateTime.dateKey(a.appointment_start_time)===key).sort((a,b)=>new Date(a.appointment_start_time)-new Date(b.appointment_start_time));
     return { date, key, inMonth: date.getMonth()===month, items };
   });
   return (
@@ -332,7 +332,7 @@ function MonthView({ appointments, refDate, statuses, people, staffList, onSched
           title="Click to schedule"
         >
           <div className="text-xs font-medium mb-1 flex items-center justify-between">
-            <span>{g.date.getDate()}</span>
+            <span className="truncate">{clinicDateTime.formatDateFromYmd(g.key, { style: 'short' })}</span>
             <span className="opacity-0 group-hover:opacity-100 transition-opacity text-app-muted">+</span>
           </div>
           <div className="space-y-1">
@@ -340,7 +340,7 @@ function MonthView({ appointments, refDate, statuses, people, staffList, onSched
               const p = a.patient?.person || people?.find(x => x.id === (a.patient?.id || a.patient_id))?.person || {};
               return (
                 <Link key={a.id} href={`/appointments/${a.id}`} className="block rounded border border-app-border hover:bg-app-bg p-1 text-xs truncate" onClick={(e) => e.stopPropagation()}>
-                  {fmtTime(a.appointment_start_time)} · {(p.first_name||'')+' '+(p.last_name||'')}
+                  {fmtTime(a.appointment_start_time, clinicDateTime)} · {(p.first_name||'')+' '+(p.last_name||'')}
                 </Link>
               );
             })}

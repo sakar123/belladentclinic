@@ -512,6 +512,9 @@ namespace ClinicApi.Migrations
                         .HasMaxLength(150)
                         .HasColumnType("character varying(150)");
 
+                    b.Property<string>("payload_json")
+                        .HasColumnType("jsonb");
+
                     b.Property<DateTime?>("scheduled_at")
                         .HasColumnType("timestamp with time zone");
 

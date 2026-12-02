@@ -1,0 +1,31 @@
+{
+  "name": "clinic-suite-e2e",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Playwright end-to-end and walkthrough recording harness for Clinic Suite",
+  "scripts": {
+    "auth:capture": "E2E_START_LANDING=false playwright test --project=auth-capture --headed --workers=1",
+    "install:browsers": "playwright install chromium",
+    "stack:up": "docker compose -f ../docker-compose.yml -f docker-compose.e2e.yml --profile api up -d --build",
+    "stack:status": "docker compose -f ../docker-compose.yml -f docker-compose.e2e.yml ps",
+    "stack:stop": "docker compose -f ../docker-compose.yml -f docker-compose.e2e.yml stop api db",
+    "test": "playwright test --project=api --project=landing-chromium --project=portal-chromium",
+    "test:api": "E2E_START_APPS=false playwright test --project=api",
+    "test:landing": "E2E_START_PORTAL=false playwright test --project=landing-chromium",
+    "test:portal": "E2E_START_LANDING=false playwright test --project=portal-chromium",
+    "test:production": "E2E_START_APPS=false playwright test --project=production-chromium",
+    "test:writes": "E2E_ALLOW_WRITES=true playwright test --grep @write --project=landing-chromium --project=portal-chromium",
+    "test:ui": "playwright test --ui",
+    "test:debug": "PWDEBUG=1 playwright test --project=portal-chromium",
+    "record:walkthroughs": "E2E_VIDEO=on playwright test --project=walkthroughs",
+    "feedback:build": "node scripts/build-feedback-report.mjs",
+    "report": "playwright show-report artifacts/playwright-report"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.56.1",
+    "@types/node": "^24.10.1",
+    "dotenv": "^17.2.3",
+    "typescript": "^5.9.3"
+  }
+}

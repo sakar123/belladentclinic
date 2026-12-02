@@ -17,5 +17,12 @@ namespace ClinicApi.Models.DTOs.Notifications
         public int opened { get; set; }
         public int clicked { get; set; }
         public int failed { get; set; }
+        public int rejected { get; set; }
+        public int total_to_send { get; set; }
+        public int processed { get; set; }
+        public int successfully_sent { get; set; }
+        public int unsuccessful { get; set; }
+        public double progress_percent { get; set; }
+        public bool is_complete { get; set; }
     }
 }

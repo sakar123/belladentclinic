@@ -36,6 +36,10 @@ namespace ClinicApi.Controllers
             {
                 return BadRequest(new { error = ex.Message });
             }
+            catch (InvalidOperationException ex)
+            {
+                return Conflict(new { error = ex.Message });
+            }
         }
 
         /// <summary>
@@ -52,6 +56,10 @@ namespace ClinicApi.Controllers
             catch (KeyNotFoundException ex)
             {
                 return BadRequest(new { error = ex.Message });
+            }
+            catch (InvalidOperationException ex)
+            {
+                return Conflict(new { error = ex.Message });
             }
         }
 
@@ -74,6 +82,16 @@ namespace ClinicApi.Controllers
             {
                 return Conflict(new { error = ex.Message });
             }
+        }
+
+        /// <summary>
+        /// List recent campaigns with delivery stats for the history page.
+        /// </summary>
+        [HttpGet]
+        public async Task<ActionResult<IEnumerable<CampaignDetailResponse>>> List([FromQuery] int limit = 50)
+        {
+            var result = await _campaignManager.ListAsync(limit);
+            return Ok(result);
         }
 
         /// <summary>

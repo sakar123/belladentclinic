@@ -4,6 +4,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef } from 'react';
 import { AuthProvider, useAuth } from "../contexts/AuthContext";
 import { LoadingOverlayProvider, useLoadingOverlay } from "../contexts/LoadingOverlayContext";
+import { ClinicSettingsProvider } from "../contexts/ClinicSettingsContext";
 import LoadingOverlay from "../components/ui/loading-overlay";
 import { ToastProvider } from "../components/ui/toast";
 import FrontendLogBridge from "../components/system/frontend-log-bridge";
@@ -142,7 +143,7 @@ export default function Providers({ children }) {
     console.error(
       'Missing Auth0 client configuration. Set NEXT_PUBLIC_AUTH0_DOMAIN and NEXT_PUBLIC_AUTH0_CLIENT_ID in clinic-portal/.env.local.'
     );
-    return children;
+    return <ClinicSettingsProvider>{children}</ClinicSettingsProvider>;
   }
 
   return (
@@ -160,10 +161,12 @@ export default function Providers({ children }) {
       <LoadingOverlayProvider>
         <AuthProvider>
           <ToastProvider>
-            <FrontendLogBridge />
-            <FetchMonkeyPatch />
-            <LoadingOverlay />
-            <AuthGate>{children}</AuthGate>
+            <ClinicSettingsProvider>
+              <FrontendLogBridge />
+              <FetchMonkeyPatch />
+              <LoadingOverlay />
+              <AuthGate>{children}</AuthGate>
+            </ClinicSettingsProvider>
           </ToastProvider>
         </AuthProvider>
       </LoadingOverlayProvider>
