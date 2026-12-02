@@ -21,9 +21,25 @@ const OdontogramShell = dynamic(
 );
 
 const SOURCE_VERSION = "react-advanced-odontogram@2.2.0";
+const PATIENTS_ODONTOGRAM_TITLE = "Patients Odontogram";
+
+function applyEmbeddedOdontogramTitle(root) {
+  if (!root) return;
+
+  const titleEl = root.querySelector(".topbar .brand .title");
+  if (titleEl && titleEl.textContent !== PATIENTS_ODONTOGRAM_TITLE) {
+    titleEl.textContent = PATIENTS_ODONTOGRAM_TITLE;
+  }
+
+  const subtitleEl = root.querySelector(".topbar .brand .subtitle");
+  if (subtitleEl && subtitleEl.style.display !== "none") {
+    subtitleEl.style.display = "none";
+  }
+}
 
 export default function AdvancedOdontogramClient({ patientId, teeth, snapshot, readOnly = false, primaryMode = false }) {
   const { notify } = useToast();
+  const scopeRef = useRef(null);
   const payload = useMemo(() => buildAdvancedOdontogramPayload({ teeth, snapshot, primaryMode }), [teeth, snapshot, primaryMode]);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -57,6 +73,21 @@ export default function AdvancedOdontogramClient({ patientId, teeth, snapshot, r
       if (unsubscribe) unsubscribe();
     };
   }, [payload, reloadKey]);
+
+  useEffect(() => {
+    const root = scopeRef.current;
+    if (!root) return undefined;
+
+    applyEmbeddedOdontogramTitle(root);
+    const timer = window.setTimeout(() => applyEmbeddedOdontogramTitle(root), 150);
+    const observer = new MutationObserver(() => applyEmbeddedOdontogramTitle(root));
+    observer.observe(root, { childList: true, subtree: true });
+
+    return () => {
+      window.clearTimeout(timer);
+      observer.disconnect();
+    };
+  }, [reloadKey]);
 
   async function saveSnapshot() {
     if (readOnly) return;
@@ -104,7 +135,7 @@ export default function AdvancedOdontogramClient({ patientId, teeth, snapshot, r
           )}
         </div>
       </div>
-      <div className="advanced-odontogram-scope min-h-[720px] overflow-x-auto rounded border border-app-border bg-white">
+      <div ref={scopeRef} className="advanced-odontogram-scope min-h-[720px] overflow-x-auto rounded border border-app-border bg-white">
         <div className="min-w-[1180px]">
           <OdontogramShell
             key={reloadKey}

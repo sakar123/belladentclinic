@@ -4,15 +4,15 @@ import useSWR from 'swr';
 import { api } from '@/lib/api';
 import Button from '@/components/ui/button';
 import BellaDentLogo from '@/components/brand/belladent-logo';
+import { useClinicDateTime } from '@/contexts/ClinicSettingsContext';
 
 export default function ReceiptPage({ params }) {
   const { id } = params;
+  const clinicDateTime = useClinicDateTime();
   const { data: bill } = useSWR(id ? `billing-${id}` : null, () => api.billing.getById(id));
   const { data: patients } = useSWR('patients-mini', () => api.patient.getAll());
   if (!bill) return <div className="p-6">Loading…</div>;
   const person = (bill.patient?.person) || (patients||[]).find(p => p.id === bill.patient_id)?.person || {};
-  const issue = bill.issue_date ? new Date(bill.issue_date) : null;
-  const due = bill.due_date ? new Date(bill.due_date) : null;
   const items = bill.line_items || [];
   const payments = bill.payments || [];
   const subtotal = items.reduce((s, it) => s + (Number(it.quantity||0)*Number(it.unit_price||0)), 0);
@@ -30,7 +30,7 @@ export default function ReceiptPage({ params }) {
           <div className="text-right text-sm">
             <div className="font-semibold">Receipt</div>
             <div>ID: {bill.id}</div>
-            <div>Issued: {issue ? issue.toLocaleDateString() : '-'}</div>
+            <div>Issued: {clinicDateTime.formatDateOnly(bill.issue_date)}</div>
           </div>
         </div>
         <div className="mt-4 grid grid-cols-2 gap-4 text-sm">
@@ -42,7 +42,7 @@ export default function ReceiptPage({ params }) {
           </div>
           <div className="text-right">
             <div className="text-xs text-slate-500">Due Date</div>
-            <div className="font-semibold">{due ? due.toLocaleDateString() : '-'}</div>
+            <div className="font-semibold">{clinicDateTime.formatDateOnly(bill.due_date)}</div>
             <div className="text-xs text-slate-500">Status</div>
             <div className="font-semibold">{bill.status}</div>
           </div>
@@ -72,7 +72,7 @@ export default function ReceiptPage({ params }) {
           <div className="p-4 text-sm bg-slate-50 border-b font-medium">Payments</div>
           {(payments||[]).map(p => (
             <div key={p.id} className="p-4 grid grid-cols-4 text-sm border-b">
-              <div>{p.payment_date ? new Date(p.payment_date).toLocaleDateString() : ''}</div>
+              <div>{p.payment_date ? clinicDateTime.formatDate(p.payment_date) : ''}</div>
               <div className="truncate">{p.method}{p.transaction_ref ? ` · ${p.transaction_ref}` : ''}</div>
               <div className="truncate text-slate-500">{p.notes || ''}</div>
               <div className="text-right">Rs {Number(p.amount||0).toLocaleString()}</div>

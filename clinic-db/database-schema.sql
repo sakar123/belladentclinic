@@ -8,6 +8,33 @@
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 
 -- ================================================================
+-- CLINIC SETTINGS
+-- source of truth for front-end calendar and time-zone display
+-- ================================================================
+
+CREATE TABLE clinic_setting (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    setting_key VARCHAR(80) UNIQUE NOT NULL DEFAULT 'default',
+    date_calendar VARCHAR(40) NOT NULL DEFAULT 'bikram-sambat',
+    time_zone_id VARCHAR(80) NOT NULL DEFAULT 'America/Chicago',
+
+    CONSTRAINT chk_clinic_setting_calendar
+      CHECK (date_calendar IN ('bikram-sambat')),
+    CONSTRAINT chk_clinic_setting_time_zone
+      CHECK (time_zone_id IN ('America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles')),
+
+    -- Auditing
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    created_by VARCHAR(50),
+    updated_by VARCHAR(50)
+);
+
+INSERT INTO clinic_setting (setting_key, date_calendar, time_zone_id, created_by, updated_by)
+VALUES ('default', 'bikram-sambat', 'America/Chicago', 'system', 'system')
+ON CONFLICT (setting_key) DO NOTHING;
+
+-- ================================================================
 -- LOOKUP TABLES
 -- ================================================================
 
@@ -543,6 +570,10 @@ CREATE TRIGGER set_timestamp_document
 BEFORE UPDATE ON document
 FOR EACH ROW EXECUTE FUNCTION trigger_set_timestamp();
 
+CREATE TRIGGER set_timestamp_clinic_setting
+BEFORE UPDATE ON clinic_setting
+FOR EACH ROW EXECUTE FUNCTION trigger_set_timestamp();
+
 
 
 -- ================================================================
@@ -702,13 +733,15 @@ CREATE TABLE notification_campaign (
 
     status TEXT NOT NULL DEFAULT 'Draft',
     CONSTRAINT chk_notification_campaign_status
-      CHECK (status IN ('Draft', 'Scheduled', 'Running', 'Completed', 'Cancelled')),
+      CHECK (status IN ('Draft', 'Scheduled', 'Running', 'Completed', 'Cancelled', 'Failed', 'Partial')),
 
     scheduled_at TIMESTAMPTZ,
     launched_at TIMESTAMPTZ,
     completed_at TIMESTAMPTZ,
 
     description TEXT,
+    filter_criteria_json JSONB,
+    payload_json JSONB,
 
     -- Auditing
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,

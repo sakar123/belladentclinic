@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Collections.Generic;
 
 namespace ClinicApi.Models.DTOs.Notifications
 {
@@ -17,5 +18,7 @@ namespace ClinicApi.Models.DTOs.Notifications
 
         [Required]
         public required AudienceFilterCriteria filters { get; set; }
+
+        public Dictionary<string, string>? payload { get; set; }
     }
 }

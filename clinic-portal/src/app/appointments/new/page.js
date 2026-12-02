@@ -18,11 +18,13 @@ import { useToast } from '@/components/ui/toast';
 import Combobox from "@/components/ui/combobox";
 import Dialog, { DialogBody, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import TeethSelector from '@/components/dental/teeth-selector';
+import { useClinicDateTime } from '@/contexts/ClinicSettingsContext';
 
 export default function NewAppointmentPage() {
   const router = useRouter();
   const search = useSearchParams();
   const { notify } = useToast();
+  const clinicDateTime = useClinicDateTime();
   const [patientId, setPatientId] = useState('');
   const [staffId, setStaffId] = useState('');
   const [statusId, setStatusId] = useState('');
@@ -62,7 +64,7 @@ export default function NewAppointmentPage() {
       const prefix = items.length > 0 ? `Teeth selected: ${items.length} • ${items.join(', ')}` : `Teeth selected: ${selectedFdi.size}`;
       finalNotes = finalNotes ? `${prefix} | ${finalNotes}` : prefix;
     }
-    const isoStart = startTime ? new Date(startTime).toISOString() : null;
+    const isoStart = startTime ? clinicDateTime.fromDateTimeInputToUtcIso(startTime) : null;
     await api.appointment.create({
       patient_id: patientId,
       staff_id: staffId,
@@ -89,10 +91,8 @@ export default function NewAppointmentPage() {
     if (!startTime) {
       if (qStart) {
         try {
-          const d = new Date(qStart);
-          const pad = (n) => String(n).padStart(2, '0');
-          const local = `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-          setStartTime(local);
+          const hasExplicitZone = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(qStart);
+          setStartTime(hasExplicitZone ? clinicDateTime.toDateTimeInputValue(qStart) : qStart.slice(0, 16));
           return;
         } catch {}
       }
@@ -101,7 +101,7 @@ export default function NewAppointmentPage() {
         setStartTime(`${qDate}T${time}`);
       }
     }
-  }, [search, startTime]);
+  }, [clinicDateTime, search, startTime]);
   
   // Initialize from query once with human-friendly tooth summary
   useEffect(() => {
@@ -218,13 +218,18 @@ export default function NewAppointmentPage() {
           </Select>
         </div>
         <div>
-          <Label htmlFor="startTime">Start Time</Label>
+          <Label htmlFor="startTime">Start Time ({clinicDateTime.timeZone.shortLabel})</Label>
           <Input
             id="startTime"
             type="datetime-local"
             value={startTime}
             onChange={(e) => setStartTime(e.target.value)}
           />
+          {startTime && (
+            <div className="mt-1 text-xs text-app-muted">
+              {clinicDateTime.formatDateTime(clinicDateTime.fromDateTimeInputToUtcIso(startTime))}
+            </div>
+          )}
         </div>
         <div>
           <Label htmlFor="duration">Duration (minutes)</Label>

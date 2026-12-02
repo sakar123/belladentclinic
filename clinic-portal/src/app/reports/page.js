@@ -33,6 +33,7 @@ import { api } from '@/lib/api';
 import Button from '@/components/ui/button';
 import Input from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { useClinicDateTime } from '@/contexts/ClinicSettingsContext';
 
 const CHART_COLORS = ['#0f766e', '#0284c7', '#be123c', '#ca8a04', '#7c3aed', '#334155', '#059669', '#c2410c'];
 
@@ -248,7 +249,7 @@ function buildSearchText(values, display) {
   ].filter(Boolean).join(' '));
 }
 
-function makeRow({ id, source, date, values, metrics, display, href }) {
+function makeRow({ id, source, date, values, metrics, display, href, clinicDateTime }) {
   const dateObj = toDate(date);
   const rowValues = {
     source,
@@ -263,7 +264,7 @@ function makeRow({ id, source, date, values, metrics, display, href }) {
     values: rowValues,
     metrics: { count: 1, ...metrics },
     display: {
-      date: dateObj ? dateObj.toLocaleDateString() : '-',
+      date: dateObj ? clinicDateTime.formatDate(dateObj) : '-',
       status: values?.status || '-',
       amount: metrics?.amount || 0,
       ...display,
@@ -273,7 +274,7 @@ function makeRow({ id, source, date, values, metrics, display, href }) {
   };
 }
 
-function buildReportRows({ appointments = [], billings = [], patients = [], staff = [], services = [], treatments = [], documents = [], statuses = [], docTypes = [] }) {
+function buildReportRows({ appointments = [], billings = [], patients = [], staff = [], services = [], treatments = [], documents = [], statuses = [], docTypes = [], clinicDateTime }) {
   const patientMap = new Map(patients.map((patient) => [String(getId(patient)), patient]));
   const staffMap = new Map(staff.map((member) => [String(getId(member)), member]));
   const serviceMap = new Map(services.map((service) => [String(getId(service)), service]));
@@ -299,6 +300,7 @@ function buildReportRows({ appointments = [], billings = [], patients = [], staf
     const reason = appointment.reason_for_visit || appointment.reasonForVisit || 'Visit';
     const minutes = number(appointment.duration_minutes || appointment.durationMinutes);
     return makeRow({
+      clinicDateTime,
       id: getId(appointment),
       source: 'Appointments',
       date,
@@ -322,6 +324,7 @@ function buildReportRows({ appointments = [], billings = [], patients = [], staf
     const balance = Math.max(0, amount - paid);
     const status = billing.status || 'Open';
     return makeRow({
+      clinicDateTime,
       id: getId(billing),
       source: 'Billing',
       date,
@@ -352,6 +355,7 @@ function buildReportRows({ appointments = [], billings = [], patients = [], staf
         : [];
     const tooth = toothNumbers.length > 0 ? toothNumbers.join(', ') : treatment.treatment_scope || treatment.treatmentScope || 'General';
     return makeRow({
+      clinicDateTime,
       id: getId(treatment),
       source: 'Treatments',
       date,
@@ -375,6 +379,7 @@ function buildReportRows({ appointments = [], billings = [], patients = [], staf
     const age = ageFromDob(person.date_of_birth || person.dateOfBirth);
     const gender = person.gender || 'Unknown';
     return makeRow({
+      clinicDateTime,
       id: getId(patient),
       source: 'Patients',
       date,
@@ -396,6 +401,7 @@ function buildReportRows({ appointments = [], billings = [], patients = [], staf
     const category = document.document_type_code || document.documentTypeCode || docType?.name || docType?.document_type_code || 'Document';
     const date = document.upload_date || document.uploadDate || document.created_at || document.createdAt;
     return makeRow({
+      clinicDateTime,
       id: getId(document),
       source: 'Documents',
       date,
@@ -414,6 +420,7 @@ function buildReportRows({ appointments = [], billings = [], patients = [], staf
     const amount = number(service.cost);
     const category = service.specialty?.name || service.specialty_name || service.specialtyName || service.description || 'General';
     return makeRow({
+      clinicDateTime,
       id: getId(service),
       source: 'Services',
       date: service.created_at || service.createdAt,
@@ -519,12 +526,12 @@ function filterRows(rows, { query, dateRange, customFilters }) {
   });
 }
 
-function aggregateRows(rows, groupBy, metric) {
+function aggregateRows(rows, groupBy, metric, clinicDateTime) {
   const map = new Map();
   rows.forEach((row) => {
     const rawLabel = row.values?.[groupBy];
     const label = rawLabel instanceof Date
-      ? rawLabel.toLocaleDateString()
+      ? clinicDateTime.formatDate(rawLabel)
       : text(rawLabel || 'Unspecified');
     const current = map.get(label) || { name: label, value: 0, count: 0 };
     current.count += 1;
@@ -651,7 +658,7 @@ function compactNumber(value) {
   return n;
 }
 
-function exportCsv(rows) {
+function exportCsv(rows, dateKey) {
   const header = ['Date', 'Source', 'Name', 'Patient', 'Detail', 'Status', 'Amount', 'Paid', 'Balance'];
   const body = rows.map((row) => [
     row.display.date,
@@ -671,12 +678,13 @@ function exportCsv(rows) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = `clinic-report-${new Date().toISOString().slice(0, 10)}.csv`;
+  link.download = `clinic-report-${dateKey}.csv`;
   link.click();
   URL.revokeObjectURL(url);
 }
 
 export default function ReportsPage() {
+  const clinicDateTime = useClinicDateTime();
   const { data: appointments, mutate: refreshAppointments } = useSWR('reports-appointments', () => api.appointment.getAll());
   const { data: billings, mutate: refreshBillings } = useSWR('reports-billing', () => api.billing.getAll());
   const { data: patients, mutate: refreshPatients } = useSWR('reports-patients', () => api.patient.getAll());
@@ -717,12 +725,13 @@ export default function ReportsPage() {
     documents: documents || [],
     statuses: statuses || [],
     docTypes: docTypes || [],
-  }), [appointments, billings, docTypes, documents, patients, services, staff, statuses, treatments]);
+    clinicDateTime,
+  }), [appointments, billings, clinicDateTime, docTypes, documents, patients, services, staff, statuses, treatments]);
 
   const sourceRows = useMemo(() => rowsByReport[reportKey] || rowsByReport.all || [], [reportKey, rowsByReport]);
   const dateRange = useMemo(() => getDateRange(datePreset, customFrom, customTo), [customFrom, customTo, datePreset]);
   const filteredRows = useMemo(() => filterRows(sourceRows, { query, dateRange, customFilters }), [customFilters, dateRange, query, sourceRows]);
-  const chartData = useMemo(() => aggregateRows(filteredRows, groupBy, metric), [filteredRows, groupBy, metric]);
+  const chartData = useMemo(() => aggregateRows(filteredRows, groupBy, metric, clinicDateTime), [clinicDateTime, filteredRows, groupBy, metric]);
   const visibleRows = filteredRows.slice(0, 80);
 
   const totals = useMemo(() => {
@@ -778,7 +787,7 @@ export default function ReportsPage() {
           <Button variant="outline" onClick={refreshAll}>
             <RefreshCw size={16} /> Refresh
           </Button>
-          <Button variant="secondary" disabled={filteredRows.length === 0} onClick={() => exportCsv(filteredRows)}>
+          <Button variant="secondary" disabled={filteredRows.length === 0} onClick={() => exportCsv(filteredRows, clinicDateTime.todayKey())}>
             <Download size={16} /> Export
           </Button>
         </div>

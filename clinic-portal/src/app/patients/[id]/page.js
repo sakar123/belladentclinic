@@ -26,6 +26,7 @@ import {
 } from '@/components/dental/tooth-numbering';
 import { backendToAdvancedToothNumber } from '@/lib/odontogram/tooth-map';
 import { Table, Thead, Tbody, Tr, Th, Td } from '@/components/ui/table';
+import { useClinicDateTime } from '@/contexts/ClinicSettingsContext';
 
 function parseToothNumbers(value) {
   return String(value || '')
@@ -71,13 +72,14 @@ export default function PatientDetailsPage() {
   const [docType, setDocType] = useState('');
   const [desc, setDesc] = useState('');
   const { notify } = useToast();
+  const clinicDateTime = useClinicDateTime();
   // Additional data/hooks must be declared before any conditional returns
   const { data: documents } = useSWR('patient-docs', () => api.document.getAll());
   const { data: docTypesMini } = useSWR('doc-types-mini', () => api.lookup.documentTypes.getAll());
   const [newTag, setNewTag] = useState('');
   // Add Treatment dialog state
   const [addOpen, setAddOpen] = useState(false);
-  const todayLocal = (() => { const d = new Date(); const pad = (n)=>String(n).padStart(2,'0'); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; })();
+  const todayLocal = clinicDateTime.toDateTimeInputValue(new Date());
   const [add, setAdd] = useState({ when: todayLocal, serviceId: '', toothNumber: '', staffId: '', status: 'Planned', notes: '', surfaces: '' });
   const [teethChartRefreshToken, setTeethChartRefreshToken] = useState(0);
   const selectedAddService = useMemo(
@@ -142,7 +144,7 @@ export default function PatientDetailsPage() {
               <div className="flex items-center gap-2"><Home size={16} className="text-app-muted" /> {person.address || '—'}</div>
             </div>
             <div className="space-y-2">
-              <div>DOB: <span className="font-medium">{person.date_of_birth ? new Date(person.date_of_birth).toLocaleDateString() : '—'}</span></div>
+              <div>DOB: <span className="font-medium">{clinicDateTime.formatDateOnly(person.date_of_birth, { fallback: '—' })}</span></div>
               <div>Gender: <span className="font-medium">{person.gender || '—'}</span></div>
               <div>Emergency: <span className="font-medium">{patient.emergency_contact_name || '—'}{patient.emergency_contact_phone ? ` (${patient.emergency_contact_phone})` : ''}</span></div>
             </div>
@@ -179,14 +181,14 @@ export default function PatientDetailsPage() {
                 <div className="text-sm text-app-muted">No appointments.</div>
               );
               return appts.map((a) => {
-                const s = a.staff?.person || {}; const t = new Date(a.appointment_start_time);
+                const s = a.staff?.person || {};
                 const sid = a.status_id || a.status?.id;
                 const statusName = (statuses || []).find(st => st.id === sid)?.name || a.status?.name || '—';
                 return (
                   <Card key={a.id} className="cursor-pointer" onClick={() => { window.location.href = `/appointments/${a.id}`; }}>
                     <CardContent className="p-4 flex items-center justify-between gap-3">
                       <div className="min-w-0">
-                        <div className="text-sm text-app-muted flex items-center gap-2"><CalendarDays size={16} /> {t.toLocaleDateString()} {t.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
+                        <div className="text-sm text-app-muted flex items-center gap-2"><CalendarDays size={16} /> {clinicDateTime.formatDateTime(a.appointment_start_time)}</div>
                         <div className="text-sm flex items-center gap-2"><UserCog size={16} className="text-app-muted" /> {`${s.first_name || ''} ${s.last_name || ''}`.trim()}</div>
                       </div>
                       <div className="shrink-0"><StatusPill text={statusName} /></div>
@@ -241,7 +243,7 @@ export default function PatientDetailsPage() {
                   <CardContent className="p-3 flex items-center justify-between gap-3">
                     <div className="min-w-0">
                       <div className="text-sm font-medium truncate">{d.description || 'Document'}</div>
-                      <div className="text-xs text-app-muted">{d.upload_date ? new Date(d.upload_date).toLocaleDateString() : ''}</div>
+                      <div className="text-xs text-app-muted">{d.upload_date ? clinicDateTime.formatDate(d.upload_date) : ''}</div>
                     </div>
                     <button
                       className="p-1.5 rounded hover:bg-slate-100 text-slate-500 hover:text-slate-700 transition-colors shrink-0"
@@ -295,7 +297,6 @@ export default function PatientDetailsPage() {
                   return rows
                     .sort((a,b) => new Date(b.completed_at || b.created_at || 0) - new Date(a.completed_at || a.created_at || 0))
                     .map(t => {
-                      const date = new Date(t.completed_at || t.created_at || new Date());
                       const svcName = t.service_name || (services||[]).find(s => s.id === t.service_id)?.name || '—';
                       const svcCost = Number((services||[]).find(s => s.id === t.service_id)?.cost || 0);
                       const provider = (staff||[]).find(s => s.id === t.staff_id)?.person || {};
@@ -306,7 +307,7 @@ export default function PatientDetailsPage() {
                       const area = tooths.length > 0 ? `#${tooths.join(', #')}` : (t.treatment_scope && t.treatment_scope.toUpperCase().includes('MOUTH') ? 'Full Mouth' : 'General');
                       return (
                         <Tr key={t.id}>
-                          <Td>{date.toLocaleDateString()}</Td>
+                          <Td>{clinicDateTime.formatDate(t.completed_at || t.created_at || new Date())}</Td>
                           <Td>{svcName}</Td>
                           <Td>{area}</Td>
                           <Td>{providerName}</Td>
@@ -387,7 +388,6 @@ export default function PatientDetailsPage() {
                     return;
                   }
                   // Create appointment for this treatment
-                  const target = new Date(add.when);
                   // Pick an appropriate appointment status (In Progress > Scheduled > first)
                   const stName = (n) => (n||'').toLowerCase();
                   const inProg = (statuses||[]).find(s => stName(s.name).includes('progress'))?.id;
@@ -398,7 +398,7 @@ export default function PatientDetailsPage() {
                     patient_id: patient.id,
                     staff_id: add.staffId,
                     status_id: statusId,
-                    appointment_start_time: target.toISOString(),
+                    appointment_start_time: clinicDateTime.fromDateTimeInputToUtcIso(add.when),
                     duration_minutes: 30,
                     reason_for_visit: `Treatment: ${svcName}`,
                     notes: add.notes || ''
@@ -450,6 +450,7 @@ export default function PatientDetailsPage() {
 function PatientBillingList({ patientId }) {
   const { data: billings, mutate } = useSWR('patient-billings', () => api.billing.getAll());
   const { notify } = useToast();
+  const clinicDateTime = useClinicDateTime();
   const [payOpen, setPayOpen] = useState(false);
   const [payTarget, setPayTarget] = useState(null);
   const [amount, setAmount] = useState('');
@@ -472,8 +473,8 @@ function PatientBillingList({ patientId }) {
           return (
             <div key={b.id} className="p-3 flex items-center justify-between">
               <div>
-                <div className="text-sm font-medium">{new Date(b.issue_date).toLocaleDateString()} · {b.status}</div>
-                <div className="text-xs text-app-muted">Due {new Date(b.due_date).toLocaleDateString()}</div>
+                <div className="text-sm font-medium">{clinicDateTime.formatDateOnly(b.issue_date)} · {b.status}</div>
+                <div className="text-xs text-app-muted">Due {clinicDateTime.formatDateOnly(b.due_date)}</div>
               </div>
               <div className="text-right text-sm">
                 <div>Total Rs {Number(b.total_amount||0).toLocaleString()}</div>
@@ -506,6 +507,7 @@ function PatientBillingList({ patientId }) {
 
 function PatientTeethPanel({ patient, refreshToken = 0 }) {
   const { mutate: mutateCache } = useSWRConfig();
+  const clinicDateTime = useClinicDateTime();
   const { data: allTeeth } = useSWR(patient ? `teeth-${patient.id}` : null, () => api.teeth.getAll({ patientId: patient.id }));
   const { data: treatments } = useSWR(patient ? `treatments-${patient.id}` : null, () => api.treatments.getAll({ patientId: patient.id }));
   const { data: documents } = useSWR(patient ? `documents-${patient.id}` : null, () => api.document.getAll({ patientId: patient.id }));
@@ -709,7 +711,7 @@ function PatientTeethPanel({ patient, refreshToken = 0 }) {
           selectedTeeth={Array.from(selectedFdi)}
           onSelectionChange={(next) => setSelectedFdi(new Set((next || []).map(Number)))}
           className="min-h-[640px]"
-          title="Patient odontogram"
+          title="Patients Odontogram"
           compact={false}
           key={refreshToken}
           onSaved={() => {
@@ -797,7 +799,7 @@ function PatientTeethPanel({ patient, refreshToken = 0 }) {
         ) : (
           historyEntries.map(h => (
             <div key={`${h.type}-${h.id}`} className="grid grid-cols-5 items-center text-sm border-b border-app-border">
-              <div className="p-2 truncate">{new Date(h.date).toLocaleDateString()}</div>
+              <div className="p-2 truncate">{clinicDateTime.formatDate(h.date)}</div>
               <div className="p-2 truncate">
                 <span className={`px-2 py-0.5 rounded text-[10px] ${h.type === 'Treatment' ? 'bg-blue-100 text-blue-700' : 'bg-orange-100 text-orange-700'}`}>
                   {h.type}

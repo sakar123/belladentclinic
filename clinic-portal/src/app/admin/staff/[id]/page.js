@@ -7,11 +7,13 @@ import Input from "@/components/ui/input";
 import Button from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { useToast } from "@/components/ui/toast";
+import { useClinicDateTime } from "@/contexts/ClinicSettingsContext";
 
 export default function EditStaffPage() {
   const { id } = useParams();
   const router = useRouter();
   const { notify } = useToast();
+  const clinicDateTime = useClinicDateTime();
   const { data: staff, error } = useSWR(id ? `staff-${id}` : null, () => api.staff.getById(id));
   const { data: roles } = useSWR('roles', () => api.role.getAll());
 
@@ -58,7 +60,7 @@ export default function EditStaffPage() {
     setSaving(true);
     try {
       if (!validate()) { setSaving(false); return; }
-      const dobIso = v.dob ? new Date(v.dob).toISOString() : undefined;
+      const dobIso = v.dob ? clinicDateTime.dateOnlyToUtcIso(v.dob) : undefined;
       const payload = {
         person: {
           firstName: v.firstName,

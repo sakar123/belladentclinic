@@ -15,10 +15,12 @@ import {
   normalizeToChartTooth,
 } from "../../components/dental/tooth-numbering";
 import { backendToAdvancedToothNumber } from "../../lib/odontogram/tooth-map";
+import { useClinicDateTime } from "../../contexts/ClinicSettingsContext";
 
 function MePageContent() {
   const router = useRouter();
   const search = useSearchParams();
+  const clinicDateTime = useClinicDateTime();
   const [patient, setPatient] = useState(null);
   const [appt, setAppt] = useState(null);
   const [prescriptions, setPrescriptions] = useState([]);
@@ -164,8 +166,8 @@ function MePageContent() {
           <CardContent>
             {appt ? (
               <div className="text-sm space-y-1">
-                <div className="flex items-center gap-2"><CalendarDays size={16} className="text-app-muted" /> {appt.start.toLocaleDateString()}</div>
-                <div className="flex items-center gap-2"><Clock size={16} className="text-app-muted" /> {appt.start.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
+                <div className="flex items-center gap-2"><CalendarDays size={16} className="text-app-muted" /> {clinicDateTime.formatDate(appt.start)}</div>
+                <div className="flex items-center gap-2"><Clock size={16} className="text-app-muted" /> {clinicDateTime.formatTime(appt.start, { timeZoneName: 'short' })}</div>
                 <div className="text-app-muted">{appt.title || appt.reason || 'Dental appointment'}</div>
               </div>
             ) : (
@@ -175,13 +177,13 @@ function MePageContent() {
               <div className="mt-4">
                 <div className="text-xs text-app-muted mb-1">Next Weeks</div>
                 <div className="space-y-2 max-h-56 overflow-auto pr-1">
-                  {groupByWeek(upcoming).map(({ week, items }) => (
+                  {groupByWeek(upcoming, clinicDateTime).map(({ week, items }) => (
                     <div key={week} className="text-xs">
-                      <div className="font-medium mb-1">Week of {new Date(week).toLocaleDateString()}</div>
+                      <div className="font-medium mb-1">Week of {clinicDateTime.formatDateFromYmd(week, { style: 'short' })}</div>
                       <ul className="space-y-1">
                         {items.map((a) => (
                           <li key={a.id} className="flex items-center justify-between border-b border-app-border/60 pb-1">
-                            <span>{a.start.toLocaleDateString(undefined, { weekday: 'short' })} {a.start.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                            <span>{clinicDateTime.formatWeekdayFromYmd(clinicDateTime.dateKey(a.start))} {clinicDateTime.formatTime(a.start)}</span>
                             <span className="text-app-muted truncate ml-2">{a.title || a.reason || 'Appointment'}</span>
                           </li>
                         ))}
@@ -265,7 +267,7 @@ function MePageContent() {
                       {filterByTooth(treatments, selectedTooth, advancedOptions).slice(0,3).map((t) => (
                         <div key={t.id} className="rounded border border-app-border px-2 py-1 text-xs">
                           <div className="font-medium truncate">{t.name || t.procedure || `Treatment ${t.id}`}</div>
-                          <div className="text-app-muted">{new Date(t.date || t.createdAt || t.created_at || Date.now()).toLocaleDateString()}</div>
+                          <div className="text-app-muted">{clinicDateTime.formatDate(t.date || t.createdAt || t.created_at || Date.now())}</div>
                         </div>
                       ))}
                       {filterByTooth(treatments, selectedTooth, advancedOptions).length === 0 && <div className="text-xs text-app-muted">None</div>}
@@ -341,17 +343,10 @@ function startOfDay(d) {
   x.setHours(0, 0, 0, 0);
   return x;
 }
-function startOfWeek(d) {
-  const x = new Date(d);
-  const day = x.getDay();
-  x.setDate(x.getDate() - day);
-  x.setHours(0, 0, 0, 0);
-  return x;
-}
-function groupByWeek(apps) {
+function groupByWeek(apps, clinicDateTime) {
   const map = new Map();
   for (const a of apps) {
-    const k = startOfWeek(a.start).toISOString();
+    const k = clinicDateTime.startOfWeekYmd(clinicDateTime.dateKey(a.start));
     if (!map.has(k)) map.set(k, []);
     map.get(k).push(a);
   }

@@ -202,6 +202,14 @@ async function saveOdontogramState(patientId, data, rowVersion) {
 }
 
 export const api = {
+  clinicSettings: {
+    get: () => fetcher('/clinic-settings'),
+    update: (data) => fetcher('/clinic-settings', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    }),
+  },
   appointment: {
     getAll: (params) => fetcher('/appointment', { params }),
     getById: (id) => fetcher(`/appointment/${id}`),
@@ -487,6 +495,7 @@ export const api = {
   // Notifications & Campaigns (use http client for snake/camel conversion)
   notifications: {
     topics: () => fetcher('/notifications/topics'),
+    preview: (data) => http.post('/notifications/preview', data),
     dispatch: (data) => http.post('/notifications/dispatch', data),
   },
   campaigns: {
@@ -495,7 +504,7 @@ export const api = {
     launch: (campaignId) => http.post(`/campaigns/${campaignId}/launch`, {}),
     getById: (campaignId) => http.get(`/campaigns/${campaignId}`),
     stats: (campaignId) => http.get(`/campaigns/${campaignId}/stats`),
-    list: () => fetcher('/campaigns'),
+    list: () => http.get('/campaigns'),
   },
   lookup: {
     appointmentStatus: {

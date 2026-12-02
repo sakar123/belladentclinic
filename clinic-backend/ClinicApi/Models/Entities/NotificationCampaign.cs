@@ -43,6 +43,11 @@ namespace ClinicApi.Models.Entities
         /// </summary>
         public string? filter_criteria_json { get; set; }
 
+        /// <summary>
+        /// Serialized template merge data. Stored so preview and launch render from the same values.
+        /// </summary>
+        public string? payload_json { get; set; }
+
         public DateTime created_at { get; set; } = DateTime.UtcNow;
         public DateTime updated_at { get; set; } = DateTime.UtcNow;
         public string? created_by { get; set; }

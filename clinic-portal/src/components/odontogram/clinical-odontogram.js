@@ -34,6 +34,23 @@ const OdontogramShell = dynamic(
   }
 );
 
+const PATIENTS_ODONTOGRAM_TITLE = "Patients Odontogram";
+const UNSAVED_ODONTOGRAM_MESSAGE = "You will lose your changes if not saved.";
+
+function applyEmbeddedOdontogramTitle(root) {
+  if (!root) return;
+
+  const titleEl = root.querySelector(".topbar .brand .title");
+  if (titleEl && titleEl.textContent !== PATIENTS_ODONTOGRAM_TITLE) {
+    titleEl.textContent = PATIENTS_ODONTOGRAM_TITLE;
+  }
+
+  const subtitleEl = root.querySelector(".topbar .brand .subtitle");
+  if (subtitleEl && subtitleEl.style.display !== "none") {
+    subtitleEl.style.display = "none";
+  }
+}
+
 const ClinicalOdontogram = forwardRef(function ClinicalOdontogram({
   patientId,
   appointmentId,
@@ -48,7 +65,6 @@ const ClinicalOdontogram = forwardRef(function ClinicalOdontogram({
   className,
   compact = false,
   showPlanPanel = true,
-  title = "Clinical odontogram",
 }, ref) {
   const { notify } = useToast();
   const scopeRef = useRef(null);
@@ -56,6 +72,7 @@ const ClinicalOdontogram = forwardRef(function ClinicalOdontogram({
   const localSelectedRef = useRef([]);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [reverting, setReverting] = useState(false);
   const [committing, setCommitting] = useState(false);
   const [planChanges, setPlanChanges] = useState([]);
   const [localSelected, setLocalSelected] = useState(() => normalizeAdvancedSelection(selectedTeeth));
@@ -125,6 +142,81 @@ const ClinicalOdontogram = forwardRef(function ClinicalOdontogram({
     applyAdvancedSelection(scopeRef.current, localSelected);
   }, [localSelected, reloadKey]);
 
+  useEffect(() => {
+    const root = scopeRef.current;
+    if (!root) return undefined;
+
+    applyEmbeddedOdontogramTitle(root);
+    const timer = window.setTimeout(() => applyEmbeddedOdontogramTitle(root), 150);
+    const observer = new MutationObserver(() => applyEmbeddedOdontogramTitle(root));
+    observer.observe(root, { childList: true, subtree: true });
+
+    return () => {
+      window.clearTimeout(timer);
+      observer.disconnect();
+    };
+  }, [reloadKey, isLoading]);
+
+  useEffect(() => {
+    if (!dirty) return undefined;
+    let allowNavigationUntil = 0;
+
+    const allowNavigation = () => {
+      allowNavigationUntil = Date.now() + 1500;
+    };
+
+    const handleBeforeUnload = (event) => {
+      if (Date.now() < allowNavigationUntil) return undefined;
+      event.preventDefault();
+      event.returnValue = UNSAVED_ODONTOGRAM_MESSAGE;
+      return UNSAVED_ODONTOGRAM_MESSAGE;
+    };
+
+    const handleLinkNavigation = (event) => {
+      if (
+        event.defaultPrevented ||
+        event.button !== 0 ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey
+      ) {
+        return;
+      }
+
+      const target = event.target instanceof Element ? event.target.closest("a[href]") : null;
+      if (!target || target.target || target.hasAttribute("download")) return;
+
+      const href = target.getAttribute("href");
+      if (!href || href.startsWith("#") || href.startsWith("mailto:") || href.startsWith("tel:")) return;
+
+      let url;
+      try {
+        url = new URL(href, window.location.href);
+      } catch {
+        return;
+      }
+
+      if (url.href === window.location.href) return;
+
+      if (window.confirm(UNSAVED_ODONTOGRAM_MESSAGE)) {
+        allowNavigation();
+        return;
+      }
+
+      event.preventDefault();
+      event.stopPropagation();
+    };
+
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    document.addEventListener("click", handleLinkNavigation, true);
+
+    return () => {
+      window.removeEventListener("beforeunload", handleBeforeUnload);
+      document.removeEventListener("click", handleLinkNavigation, true);
+    };
+  }, [dirty]);
+
   useImperativeHandle(ref, () => ({
     capabilities: ADVANCED_ODONTOGRAM_CAPABILITIES,
     save: saveState,
@@ -174,6 +266,30 @@ const ClinicalOdontogram = forwardRef(function ClinicalOdontogram({
   async function reloadState() {
     setReloadKey((value) => value + 1);
     await mutate();
+  }
+
+  async function revertState() {
+    if (readOnly) return;
+    setReverting(true);
+    try {
+      const saved = await api.odontogram.getState(patientId);
+      loadedKeyRef.current = "";
+      await mutate(saved, { revalidate: false });
+      setReloadKey((value) => value + 1);
+      setPlanChanges([]);
+      setDirty(false);
+      notify({
+        title: "Changes reverted",
+        description: "Restored to the last saved odontogram state.",
+      });
+    } catch (err) {
+      notify({
+        title: "Could not revert changes",
+        description: err?.info?.message || err?.message || "Revert failed",
+      });
+    } finally {
+      setReverting(false);
+    }
   }
 
   async function commitDraftPlan() {
@@ -245,37 +361,13 @@ const ClinicalOdontogram = forwardRef(function ClinicalOdontogram({
   const viewOnly = readOnly && selectionMode !== "none";
   const compatibilityMode = Boolean(odontogramState?.compatibility_mode);
   const canCommit = Boolean(appointmentId && staffId && draftPlanItems.length > 0 && !readOnly && !compatibilityMode);
-  const syncLabel = compatibilityMode
-    ? (dirty ? "Unsaved snapshot edits" : "Using snapshot compatibility mode")
-    : (dirty ? "Unsaved chart edits" : "Synced with backend clinical state");
+  const showActionBar = (!readOnly && dirty) || canCommit;
+  const pendingPlanChangeLabel = planChanges.length > 0
+    ? `${planChanges.length} plan change${planChanges.length === 1 ? "" : "s"} pending.`
+    : "";
 
   return (
-    <div className={cn("space-y-3", className)}>
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-app-border bg-white px-3 py-2">
-        <div className="min-w-0">
-          <div className="text-sm font-semibold">{title}</div>
-          <div className="text-xs text-app-muted">
-            {syncLabel}
-            {planChanges.length > 0 ? ` · ${planChanges.length} plan change${planChanges.length === 1 ? "" : "s"}` : ""}
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" variant="outline" onClick={reloadState}>
-            <RotateCcw size={14} className="mr-1" /> Reload
-          </Button>
-          {!readOnly && (
-            <Button size="sm" onClick={saveState} disabled={saving}>
-              <Save size={14} className="mr-1" /> {saving ? "Saving..." : "Save"}
-            </Button>
-          )}
-          {canCommit && (
-            <Button size="sm" variant="secondary" onClick={commitDraftPlan} disabled={committing}>
-              <GitCommitHorizontal size={14} className="mr-1" /> {committing ? "Committing..." : "Commit Plan"}
-            </Button>
-          )}
-        </div>
-      </div>
-
+    <div className={cn("space-y-3", showActionBar && "pb-28", className)}>
       {showPlanPanel && (draftPlanItems.length > 0 || planChanges.length > 0) && (
         <div className="rounded border border-app-border bg-white p-3">
           <div className="mb-2 flex items-center gap-2 text-sm font-semibold">
@@ -353,6 +445,46 @@ const ClinicalOdontogram = forwardRef(function ClinicalOdontogram({
           />
         </div>
       </div>
+
+      {showActionBar && (
+        <div className="fixed inset-x-0 bottom-0 z-[1000] border-t border-app-border bg-white/95 px-4 py-3 shadow-[0_-12px_28px_rgba(15,23,42,0.14)] backdrop-blur">
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-sm font-semibold text-app-foreground">
+                {dirty ? "Unsaved odontogram changes" : "Draft plan ready"}
+              </div>
+              <div className="text-xs text-app-muted">
+                {dirty
+                  ? `Save or revert to the last saved state before leaving this page. ${pendingPlanChangeLabel}`.trim()
+                  : `${draftPlanItems.length} draft plan item${draftPlanItems.length === 1 ? "" : "s"} ready to commit.`}
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {dirty && !readOnly && (
+                <>
+                  <Button size="sm" variant="outline" onClick={revertState} disabled={saving || reverting || committing}>
+                    <RotateCcw size={14} className="mr-1" /> {reverting ? "Reverting..." : "Revert"}
+                  </Button>
+                  <Button size="sm" onClick={saveState} disabled={saving || reverting || committing}>
+                    <Save size={14} className="mr-1" /> {saving ? "Saving..." : "Save"}
+                  </Button>
+                </>
+              )}
+              {canCommit && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={commitDraftPlan}
+                  disabled={dirty || committing || saving || reverting}
+                >
+                  <GitCommitHorizontal size={14} className="mr-1" />
+                  {committing ? "Committing..." : dirty ? "Save before commit" : "Commit Plan"}
+                </Button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 });

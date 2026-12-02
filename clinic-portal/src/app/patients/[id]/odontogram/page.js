@@ -53,7 +53,7 @@ export default function PatientAdvancedOdontogramPage() {
         </div>
         <Button variant="outline" as="a" href={`/appointments/new?patientId=${id}`}>Schedule appointment</Button>
       </div>
-      <ClinicalOdontogram patientId={id} mode="patient" selectionMode="multiple" title={`${name} odontogram`} />
+      <ClinicalOdontogram patientId={id} mode="patient" selectionMode="multiple" title="Patients Odontogram" />
     </div>
   );
 }

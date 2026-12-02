@@ -10,6 +10,7 @@ import Input from '@/components/ui/input';
 import { useMemo, useState, useEffect } from 'react';
 import { useToast } from '@/components/ui/toast';
 import { ChevronDown } from 'lucide-react';
+import { useClinicDateTime } from '@/contexts/ClinicSettingsContext';
 
 function money(v) { const n = Number(v||0); return `Rs ${n.toLocaleString()}`; }
 
@@ -26,6 +27,7 @@ function MethodBadge({ method }) {
 export default function BillingDetailPage({ params }) {
   const router = useRouter();
   const { notify } = useToast();
+  const clinicDateTime = useClinicDateTime();
   const { id } = params;
   const { data: bill, mutate } = useSWR(id ? `billing-${id}` : null, () => api.billing.getById(id));
   const { data: patients } = useSWR('patients-mini', () => api.patient.getAll());
@@ -44,8 +46,6 @@ export default function BillingDetailPage({ params }) {
   const [notes, setNotes] = useState('');
   const [liDiscountMenuOpen, setLiDiscountMenuOpen] = useState(false);
 
-  const issue = bill?.issue_date ? new Date(bill.issue_date) : null;
-  const due = bill?.due_date ? new Date(bill.due_date) : null;
   const items = bill?.line_items || [];
   const payments = bill?.payments || [];
   const subtotal = items.reduce((s, it) => s + (Number(it.quantity||0)*Number(it.unit_price||0)), 0);
@@ -112,9 +112,9 @@ export default function BillingDetailPage({ params }) {
           </div>
           <div className="text-right">
             <div className="text-xs text-app-muted">Issue</div>
-            <div className="font-medium">{issue ? issue.toLocaleDateString() : '-'}</div>
+            <div className="font-medium">{clinicDateTime.formatDateOnly(bill.issue_date)}</div>
             <div className="text-xs text-app-muted">Due</div>
-            <div className="font-medium">{due ? due.toLocaleDateString() : '-'}</div>
+            <div className="font-medium">{clinicDateTime.formatDateOnly(bill.due_date)}</div>
             <div className="text-xs text-app-muted">Status</div>
             <div className="font-semibold">{bill.status}</div>
           </div>
@@ -171,7 +171,7 @@ export default function BillingDetailPage({ params }) {
               <tbody>
                 {(payments||[]).map(p => (
                   <tr key={p.id} className="border-b border-app-border last:border-0 hover:bg-app-bg/50">
-                    <td className="px-3 py-2 whitespace-nowrap">{p.payment_date ? new Date(p.payment_date).toLocaleDateString() : ''}</td>
+                    <td className="px-3 py-2 whitespace-nowrap">{p.payment_date ? clinicDateTime.formatDate(p.payment_date) : ''}</td>
                     <td className="px-3 py-2 text-app-muted max-w-[200px] truncate">{p.notes || ''}</td>
                     <td className="px-3 py-2 text-right font-medium">{money(p.amount)}</td>
                     <td className="px-3 py-2"><MethodBadge method={p.method} /></td>

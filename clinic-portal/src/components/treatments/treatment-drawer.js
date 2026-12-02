@@ -31,6 +31,7 @@ import {
 } from "@/components/dental/tooth-numbering";
 import { backendToAdvancedToothNumber } from "@/lib/odontogram/tooth-map";
 import { cn } from "@/lib/utils";
+import { useClinicDateTime } from "@/contexts/ClinicSettingsContext";
 
 // TreatmentDrawer: Right-anchored slide-over with split panes
 // Props:
@@ -45,6 +46,7 @@ export default function AddTreatment({ open, onClose, appointmentId, patientId, 
   const [services, setServices] = useState(propServices || []);
   const [loadingServices, setLoadingServices] = useState(false);
   const { notify } = useToast();
+  const clinicDateTime = useClinicDateTime();
 
   // Current form state
   const [servicePopoverOpen, setServicePopoverOpen] = useState(false);
@@ -564,7 +566,7 @@ export default function AddTreatment({ open, onClose, appointmentId, patientId, 
                         <div className="font-medium text-app-foreground">
                           {h.service_name || h.service?.name || 'Treatment'}
                           <span className="font-normal text-app-muted mx-1">·</span>
-                          <span className="font-normal text-app-muted">{h.completed_at || h.created_at ? new Date(h.completed_at || h.created_at).toLocaleDateString() : ''}</span>
+                          <span className="font-normal text-app-muted">{h.completed_at || h.created_at ? clinicDateTime.formatDate(h.completed_at || h.created_at) : ''}</span>
                           <span className="font-normal text-app-muted mx-1">·</span>
                           <span className="font-normal text-app-muted">{docName}</span>
                         </div>
@@ -650,7 +652,7 @@ export default function AddTreatment({ open, onClose, appointmentId, patientId, 
                     {h.service_name || h.service?.name || 'Treatment'}
                   </div>
                   <div className="text-xs text-app-muted flex items-center gap-2">
-                    <span>{h.completed_at || h.created_at ? new Date(h.completed_at || h.created_at).toLocaleDateString() : ''}</span>
+                    <span>{h.completed_at || h.created_at ? clinicDateTime.formatDate(h.completed_at || h.created_at) : ''}</span>
                     <span>·</span>
                     <span>{docName}</span>
                   </div>

@@ -2,74 +2,104 @@ name: Deploy ClinicApi (PROD) via S3 + SSM
 
 on:
   push:
-    branches: [ main ]
+    branches: [main]
     paths:
-      - 'ClinicApi/**'
-      - '.github/workflows/deploy-clinicapi-prod.yml'
+      - 'clinic-backend/**'
+      - 'clinic-db/**'
+      - '.github/workflows/clinic-prod-backend.yml'
   workflow_dispatch:
 
 permissions:
   contents: read
   id-token: write
 
+concurrency:
+  group: clinic-api-prod
+  cancel-in-progress: false
+
 env:
   AWS_REGION: ap-south-1
   ROLE_ARN: arn:aws:iam::816684203948:role/GitHubDeployRole-Prod
-
   ARTIFACT_BUCKET: belladent-prod-deploy-artifacts
   INSTANCE_ID: i-0b1a3760dc3cda3d0
-
   APP_DIR: /opt/ClinicApi
   SERVICE_NAME: ClinicApi
+  PUBLIC_API_URL: https://api.belladentclinic.com/api
 
 jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
     environment: prod
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '9.0.x'
 
-      - name: Publish (linux-arm64)
+      - name: Publish (linux-x64)
         run: |
+          set -euo pipefail
           dotnet restore clinic-backend/ClinicApi/ClinicApi.csproj
           dotnet publish clinic-backend/ClinicApi/ClinicApi.csproj -c Release -r linux-x64 --self-contained false -o publish
 
-      - name: Package zip
+      - name: Package artifact
         run: |
+          set -euo pipefail
           cd publish
-          zip -r ../ClinicApi_${{ github.sha }}.zip .
-          cd ..
+          zip -r "../ClinicApi_${GITHUB_SHA}.zip" .
 
       - name: Configure AWS credentials (OIDC)
-        uses: aws-actions/configure-aws-credentials@v4
+        uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: ${{ env.ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
 
       - name: Upload artifact to S3
-        run: |
-          aws s3 cp "ClinicApi_${{ github.sha }}.zip" "s3://${{ env.ARTIFACT_BUCKET }}/clinicapi/ClinicApi_${{ github.sha }}.zip"
+        run: aws s3 cp "ClinicApi_${GITHUB_SHA}.zip" "s3://${ARTIFACT_BUCKET}/clinicapi/ClinicApi_${GITHUB_SHA}.zip"
 
-      - name: Deploy on EC2 via SSM
+      - name: Deploy on EC2 via SSM and wait
         run: |
-          aws ssm send-command \
-            --region "${{ env.AWS_REGION }}" \
-            --instance-ids "${{ env.INSTANCE_ID }}" \
-            --document-name "AWS-RunShellScript" \
-            --comment "Deploy ClinicApi ${{ github.sha }}" \
-            --parameters commands="[
-              \"set -e\",
-              \"cd /tmp\",
-              \"aws s3 cp s3://${{ env.ARTIFACT_BUCKET }}/clinicapi/ClinicApi_${{ github.sha }}.zip ClinicApi.zip\",
-              \"sudo systemctl stop ${{ env.SERVICE_NAME }} || true\",
-              \"sudo rm -rf ${{ env.APP_DIR }}/*\",
-              \"sudo unzip -o ClinicApi.zip -d ${{ env.APP_DIR }}\",
-              \"sudo chown -R root:root ${{ env.APP_DIR }}\",
-              \"sudo systemctl start ${{ env.SERVICE_NAME }}\",
-              \"sudo systemctl status ${{ env.SERVICE_NAME }} --no-pager || true\"
-            ]"
+          set -euo pipefail
+          command_id="$(
+            aws ssm send-command \
+              --region "${AWS_REGION}" \
+              --instance-ids "${INSTANCE_ID}" \
+              --document-name "AWS-RunShellScript" \
+              --comment "Deploy ClinicApi ${GITHUB_SHA}" \
+              --parameters commands="[
+                \"set -euo pipefail\",
+                \"cd /tmp\",
+                \"aws s3 cp 's3://${ARTIFACT_BUCKET}/clinicapi/ClinicApi_${GITHUB_SHA}.zip' ClinicApi.zip\",
+                \"sudo systemctl stop '${SERVICE_NAME}' || true\",
+                \"sudo rm -rf '${APP_DIR:?}'/*\",
+                \"sudo unzip -o ClinicApi.zip -d '${APP_DIR}'\",
+                \"sudo chown -R root:root '${APP_DIR}'\",
+                \"sudo systemctl start '${SERVICE_NAME}'\",
+                \"sudo systemctl status '${SERVICE_NAME}' --no-pager\",
+                \"curl --retry 10 --retry-delay 3 --retry-connrefused -fsS -X OPTIONS http://127.0.0.1:5112/api/LandingPage/appointment -o /dev/null\"
+              ]" \
+              --query 'Command.CommandId' \
+              --output text
+          )"
+
+          aws ssm wait command-executed \
+            --region "${AWS_REGION}" \
+            --command-id "${command_id}" \
+            --instance-id "${INSTANCE_ID}"
+
+          invocation="$(aws ssm get-command-invocation \
+            --region "${AWS_REGION}" \
+            --command-id "${command_id}" \
+            --instance-id "${INSTANCE_ID}" \
+            --output json)"
+          echo "${invocation}"
+          test "$(jq -r '.ResponseCode' <<<"${invocation}")" = "0"
+
+      - name: Verify public API after deployment
+        run: |
+          set -euo pipefail
+          status="$(curl --retry 10 --retry-delay 5 --retry-all-errors -sS -o /dev/null -w '%{http_code}' -X OPTIONS "${PUBLIC_API_URL}/LandingPage/appointment")"
+          test "${status}" = "204"

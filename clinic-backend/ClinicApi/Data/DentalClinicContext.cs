@@ -41,6 +41,7 @@ namespace ClinicApi.Data
         public DbSet<Service> Service { get; set; }
         public DbSet<SurfacePricingTier> SurfacePricingTier { get; set; }
         public DbSet<Prescription> Prescription { get; set; }
+        public DbSet<ClinicSetting> ClinicSetting { get; set; }
 
         // Dental Odontogram and Perio DbSets
         public DbSet<TreatmentToothSurface> TreatmentToothSurface { get; set; }
@@ -89,7 +90,7 @@ namespace ClinicApi.Data
                 if (typeof(BaseEntity).IsAssignableFrom(entityType.ClrType))
                 {
                     modelBuilder.Entity(entityType.ClrType)
-                        .Property("Id")
+                        .Property(nameof(BaseEntity.id))
                         .HasDefaultValueSql("uuid_generate_v4()"); // PostgreSQL function to generate UUIDs
                 }
             }
@@ -140,6 +141,7 @@ namespace ClinicApi.Data
             modelBuilder.Entity<OdontogramToothState>().ToTable("odontogram_tooth_state");
             modelBuilder.Entity<OdontogramPlanItem>().ToTable("odontogram_plan_item");
             modelBuilder.Entity<OdontogramAuditEvent>().ToTable("odontogram_audit_event");
+            modelBuilder.Entity<ClinicSetting>().ToTable("clinic_setting");
 
             // Notification-related table name overrides
             modelBuilder.Entity<PersonContactMethod>().ToTable("person_contact_method");
@@ -192,6 +194,33 @@ namespace ClinicApi.Data
             modelBuilder.Entity<PatientOdontogramSnapshot>()
                 .HasIndex(s => s.patient_id)
                 .IsUnique();
+
+            modelBuilder.Entity<ClinicSetting>()
+                .HasIndex(s => s.setting_key)
+                .IsUnique();
+
+            modelBuilder.Entity<ClinicSetting>()
+                .Property(s => s.setting_key)
+                .HasMaxLength(80)
+                .HasDefaultValue("default");
+
+            modelBuilder.Entity<ClinicSetting>()
+                .Property(s => s.date_calendar)
+                .HasMaxLength(40)
+                .HasDefaultValue("bikram-sambat");
+
+            modelBuilder.Entity<ClinicSetting>()
+                .Property(s => s.time_zone_id)
+                .HasMaxLength(80)
+                .HasDefaultValue("America/Chicago");
+
+            modelBuilder.Entity<ClinicSetting>()
+                .Property(s => s.created_at)
+                .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+            modelBuilder.Entity<ClinicSetting>()
+                .Property(s => s.updated_at)
+                .HasDefaultValueSql("CURRENT_TIMESTAMP");
 
             modelBuilder.Entity<PatientOdontogramSnapshot>()
                 .Property(s => s.payload)
@@ -614,12 +643,12 @@ namespace ClinicApi.Data
                 {
                     // Set CreatedAt to current timestamp when record is created
                     modelBuilder.Entity(entityType.ClrType)
-                        .Property("CreatedAt")
+                        .Property(nameof(BaseAuditableEntity.created_at))
                         .HasDefaultValueSql("NOW()");
                     
                     // Set UpdatedAt to current timestamp when record is created or modified
                     modelBuilder.Entity(entityType.ClrType)
-                        .Property("UpdatedAt")
+                        .Property(nameof(BaseAuditableEntity.updated_at))
                         .HasDefaultValueSql("NOW()");
                 }
             }
@@ -756,6 +785,10 @@ namespace ClinicApi.Data
 
             modelBuilder.Entity<NotificationCampaign>()
                 .Property(e => e.filter_criteria_json)
+                .HasColumnType("jsonb");
+
+            modelBuilder.Entity<NotificationCampaign>()
+                .Property(e => e.payload_json)
                 .HasColumnType("jsonb");
 
             // PersonChannelSuppression unique constraint (person_id, channel, contact_value)
@@ -1343,10 +1376,156 @@ namespace ClinicApi.Data
                 }
             }
 
+            EnsureNotificationCatalog(now);
+
             if (isRelational)
             {
                 tx!.Commit();
             }
+        }
+
+        private void EnsureNotificationCatalog(DateTime now)
+        {
+            var appointmentReminder = EnsureTopic(["APPOINTMENT_REMINDER", "APPT_REMINDER"], "APPOINTMENT_REMINDER", "Appointment Reminder", "Sent before an upcoming appointment", "Transactional", "Patient", now);
+            var billingInvoice = EnsureTopic(["BILLING_INVOICE"], "BILLING_INVOICE", "Billing Invoice", "Invoice or payment reminder sent to patient", "Transactional", "Patient", now);
+            var marketingPromotion = EnsureTopic(["MARKETING_PROMOTION", "PROMO_SEASONAL"], "MARKETING_PROMOTION", "Seasonal Promotion", "Marketing offers and seasonal deals", "Marketing", "Patient", now);
+            var staffSchedule = EnsureTopic(["STAFF_SCHEDULE", "STAFF_ALERT"], "STAFF_SCHEDULE", "Staff Schedule Update", "Schedule changes communicated to staff", "Operational", "Staff", now);
+            var welcomePatient = EnsureTopic(["WELCOME_NEW_PATIENT"], "WELCOME_NEW_PATIENT", "Welcome New Patient", "Welcome message for newly registered patients", "Greeting", "Patient", now);
+
+            EnsureEmailTemplate(appointmentReminder.id, "APPOINTMENT_REMINDER_EMAIL", "Patient",
+                "Reminder: Your Appointment is Coming Up - BellaDent Dental Clinic",
+                @"<div style=""font-family:Arial,sans-serif;max-width:640px;margin:0 auto;color:#0f172a"">
+<h2 style=""color:#0f766e"">Appointment Reminder</h2>
+<p>Dear {{patient_name}},</p>
+<p>This is a reminder for your upcoming appointment.</p>
+<table style=""border-collapse:collapse;width:100%;margin:16px 0"">
+<tr><td style=""padding:8px;font-weight:bold"">Date:</td><td style=""padding:8px"">{{appointment_date}}</td></tr>
+<tr><td style=""padding:8px;font-weight:bold"">Time:</td><td style=""padding:8px"">{{appointment_time}}</td></tr>
+<tr><td style=""padding:8px;font-weight:bold"">Doctor:</td><td style=""padding:8px"">{{staff_name}}</td></tr>
+</table>
+<p>Please arrive 10 minutes early. If you need to reschedule, contact us as soon as possible.</p>
+<p style=""margin-top:24px"">BellaDent Dental Clinic</p>
+</div>",
+                "Dear {{patient_name}}, this is a reminder for your appointment on {{appointment_date}} at {{appointment_time}} with {{staff_name}}. Please arrive 10 minutes early.",
+                now);
+
+            EnsureEmailTemplate(billingInvoice.id, "BILLING_INVOICE_EMAIL", "Patient",
+                "Your BellaDent Invoice - Rs {{total_amount}}",
+                @"<div style=""font-family:Arial,sans-serif;max-width:640px;margin:0 auto;color:#0f172a"">
+<h2 style=""color:#0f766e"">Invoice Reminder</h2>
+<p>Dear {{patient_name}},</p>
+<p>Your invoice summary is below.</p>
+<table style=""border-collapse:collapse;width:100%;margin:16px 0"">
+<tr><td style=""padding:8px;font-weight:bold"">Total:</td><td style=""padding:8px"">Rs {{total_amount}}</td></tr>
+<tr><td style=""padding:8px;font-weight:bold"">Balance:</td><td style=""padding:8px"">Rs {{balance_due}}</td></tr>
+<tr><td style=""padding:8px;font-weight:bold"">Due date:</td><td style=""padding:8px"">{{due_date}}</td></tr>
+</table>
+<p>Please contact us for payment options.</p>
+<p style=""margin-top:24px"">BellaDent Dental Clinic</p>
+</div>",
+                "Dear {{patient_name}}, your BellaDent invoice total is Rs {{total_amount}} with Rs {{balance_due}} due by {{due_date}}.",
+                now);
+
+            EnsureEmailTemplate(marketingPromotion.id, "MARKETING_PROMOTION_EMAIL", "Patient",
+                "Special Offer from BellaDent",
+                @"<div style=""font-family:Arial,sans-serif;max-width:640px;margin:0 auto;color:#0f172a"">
+<h2 style=""color:#0f766e"">A BellaDent Offer For You</h2>
+<p>Hi {{patient_name}},</p>
+<p>{{promo_details}}</p>
+<p>Book your appointment when convenient and our team will help you choose the right care plan.</p>
+<p style=""margin-top:24px"">BellaDent Dental Clinic</p>
+</div>",
+                "Hi {{patient_name}}, {{promo_details}} Book your appointment when convenient.",
+                now);
+
+            EnsureEmailTemplate(staffSchedule.id, "STAFF_SCHEDULE_EMAIL", "Staff",
+                "Schedule Update - {{schedule_date}}",
+                @"<div style=""font-family:Arial,sans-serif;max-width:640px;margin:0 auto;color:#0f172a"">
+<h2 style=""color:#0f766e"">Schedule Update</h2>
+<p>Hi {{staff_name}},</p>
+<p>Your schedule for <strong>{{schedule_date}}</strong> has been updated. Please check the portal for details.</p>
+<p style=""margin-top:24px"">BellaDent Admin</p>
+</div>",
+                "Hi {{staff_name}}, your schedule for {{schedule_date}} has been updated. Please check the portal.",
+                now);
+
+            EnsureEmailTemplate(welcomePatient.id, "WELCOME_NEW_PATIENT_EMAIL", "Patient",
+                "Welcome to BellaDent Dental Clinic",
+                @"<div style=""font-family:Arial,sans-serif;max-width:640px;margin:0 auto;color:#0f172a"">
+<h2 style=""color:#0f766e"">Welcome to BellaDent</h2>
+<p>Dear {{patient_name}},</p>
+<p>Welcome to BellaDent Dental Clinic. We look forward to providing excellent dental care for you.</p>
+<p style=""margin-top:24px"">BellaDent Dental Clinic</p>
+</div>",
+                "Dear {{patient_name}}, welcome to BellaDent Dental Clinic. We look forward to caring for you.",
+                now);
+
+            SaveChanges();
+        }
+
+        private NotificationTopic EnsureTopic(
+            string[] aliases,
+            string code,
+            string name,
+            string description,
+            string category,
+            string audienceScope,
+            DateTime now)
+        {
+            var topic = NotificationTopic.FirstOrDefault(t => aliases.Contains(t.code));
+            if (topic != null)
+            {
+                return topic;
+            }
+
+            topic = new NotificationTopic
+            {
+                id = Guid.NewGuid(),
+                code = code,
+                name = name,
+                description = description,
+                category = category,
+                audience_scope = audienceScope,
+                is_active = true,
+                created_at = now,
+                updated_at = now,
+                created_by = "seed"
+            };
+            NotificationTopic.Add(topic);
+            SaveChanges();
+            return topic;
+        }
+
+        private void EnsureEmailTemplate(
+            Guid topicId,
+            string code,
+            string audienceScope,
+            string subject,
+            string bodyHtml,
+            string bodyText,
+            DateTime now)
+        {
+            if (NotificationTemplate.Any(t => t.topic_id == topicId && t.channel == "Email" && t.is_active))
+            {
+                return;
+            }
+
+            NotificationTemplate.Add(new NotificationTemplate
+            {
+                id = Guid.NewGuid(),
+                code = code,
+                topic_id = topicId,
+                channel = "Email",
+                audience_scope = audienceScope,
+                provider = "GenericSMTP",
+                subject_template = subject,
+                body_html = bodyHtml,
+                body_text = bodyText,
+                is_active = true,
+                created_at = now,
+                updated_at = now,
+                created_by = "seed"
+            });
         }
     }
 }

@@ -21,12 +21,14 @@ import {
 } from '@/components/dental/tooth-numbering';
 import { backendToAdvancedToothNumber } from '@/lib/odontogram/tooth-map';
 import AddTreatment from '@/components/treatments/add-treatment';
+import { useClinicDateTime } from '@/contexts/ClinicSettingsContext';
 
 export default function AppointmentDetailsPage() {
   const router = useRouter();
   const params = useParams();
   const { id } = params;
   const { notify } = useToast();
+  const clinicDateTime = useClinicDateTime();
 
   const { data: appointment, error } = useSWR(id ? `appointments/${id}` : null, () => api.appointment.getById(id));
   const { data: allAppointments } = useSWR('appts-all', () => api.appointment.getAll());
@@ -47,10 +49,10 @@ export default function AppointmentDetailsPage() {
   const [selectedToothInline, setSelectedToothInline] = useState({ mode: 'adult', tooth: null });
   // Reschedule dialog
   const [openReschedule, setOpenReschedule] = useState(false);
-  const [newStaffId, setNewStaffId] = useState(appointment?.staff?.id || appointment?.staff_id || '');
-  const [newStatusId, setNewStatusId] = useState(appointment?.status?.id || appointment?.status_id || '');
-  const [newStartISO, setNewStartISO] = useState(appointment?.appointment_start_time?.slice(0,16) || '');
-  const [newDuration, setNewDuration] = useState(appointment?.duration_minutes || 30);
+  const [newStaffId, setNewStaffId] = useState('');
+  const [newStatusId, setNewStatusId] = useState('');
+  const [newStartISO, setNewStartISO] = useState('');
+  const [newDuration, setNewDuration] = useState(30);
   // Notes editor (must be declared before early returns to keep hook order stable)
   const [notesDraft, setNotesDraft] = useState('');
   useEffect(() => {
@@ -58,7 +60,15 @@ export default function AppointmentDetailsPage() {
     if (appointment && typeof appointment.notes !== 'undefined') {
       setNotesDraft(appointment.notes || '');
     }
-  }, [appointment?.notes]);
+  }, [appointment]);
+
+  useEffect(() => {
+    if (!appointment) return;
+    setNewStaffId(appointment.staff?.id || appointment.staff_id || '');
+    setNewStatusId(appointment.status?.id || appointment.status_id || '');
+    setNewStartISO(clinicDateTime.toDateTimeInputValue(appointment.appointment_start_time));
+    setNewDuration(appointment.duration_minutes || 30);
+  }, [appointment, clinicDateTime]);
 
   const handleCancel = async () => {
     const hasTreatments = (apptTreatments || []).some(t => t.appointment_id === appointment.id);
@@ -99,7 +109,6 @@ export default function AppointmentDetailsPage() {
 
   const p = appointment.patient?.person || patients?.find(x => x.id === (appointment.patient?.id || appointment.patient_id))?.person || {};
   const s = appointment.staff?.person || staff?.find(x => x.id === (appointment.staff?.id || appointment.staff_id))?.person || {};
-  const t = new Date(appointment.appointment_start_time);
 
 
   // tooth selection helpers (for inline chart below)
@@ -178,8 +187,8 @@ export default function AppointmentDetailsPage() {
             <div className="space-y-2 text-sm">
               <div className="flex items-center gap-2"><User size={16} className="text-app-muted" /> Patient: <span className="font-medium">{`${p.first_name || ''} ${p.last_name || ''}`.trim()}</span></div>
               <div className="flex items-center gap-2"><UserCog size={16} className="text-app-muted" /> Staff: <span className="font-medium">{`${s.first_name || ''} ${s.last_name || ''}`.trim()}</span></div>
-              <div className="flex items-center gap-2"><CalendarDays size={16} className="text-app-muted" /> Date: <span className="font-medium">{t.toLocaleDateString()}</span></div>
-              <div className="flex items-center gap-2"><Clock size={16} className="text-app-muted" /> Time: <span className="font-medium">{t.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span></div>
+              <div className="flex items-center gap-2"><CalendarDays size={16} className="text-app-muted" /> Date: <span className="font-medium">{clinicDateTime.formatDate(appointment.appointment_start_time)}</span></div>
+              <div className="flex items-center gap-2"><Clock size={16} className="text-app-muted" /> Time: <span className="font-medium">{clinicDateTime.formatTime(appointment.appointment_start_time, { timeZoneName: 'short' })}</span></div>
             </div>
             <div className="space-y-2 text-sm">
               <div>Status: <StatusPill text={statusName} /></div>
@@ -328,8 +337,13 @@ export default function AppointmentDetailsPage() {
         <DialogBody>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <div className="text-xs text-app-muted mb-1">Start</div>
+              <div className="text-xs text-app-muted mb-1">Start ({clinicDateTime.timeZone.shortLabel})</div>
               <Input type="datetime-local" value={newStartISO} onChange={(e) => setNewStartISO(e.target.value)} />
+              {newStartISO && (
+                <div className="mt-1 text-xs text-app-muted">
+                  {clinicDateTime.formatDateTime(clinicDateTime.fromDateTimeInputToUtcIso(newStartISO))}
+                </div>
+              )}
             </div>
             <div>
               <div className="text-xs text-app-muted mb-1">Duration (min)</div>
@@ -357,7 +371,7 @@ export default function AppointmentDetailsPage() {
           <Button variant="outline" onClick={() => setOpenReschedule(false)}>Cancel</Button>
           <Button onClick={async () => {
             await api.appointment.update(id, {
-              appointment_start_time: newStartISO ? new Date(newStartISO).toISOString() : appointment.appointment_start_time,
+              appointment_start_time: newStartISO ? clinicDateTime.fromDateTimeInputToUtcIso(newStartISO) : appointment.appointment_start_time,
               duration_minutes: Number(newDuration || appointment.duration_minutes),
               staff_id: newStaffId || appointment.staff?.id || appointment.staff_id,
               status_id: newStatusId || appointment.status?.id || appointment.status_id,
@@ -391,6 +405,7 @@ function formatRawToothName(rawNumber, numberingSystem) {
 }
 
 function VisitSummary({ appointment, allTeeth }) {
+  const clinicDateTime = useClinicDateTime();
   const { data: treatments } = useSWR('treatments', () => api.treatments.getAll());
   const { data: services } = useSWR('services', () => api.service.getAll());
   const { data: staff } = useSWR('staff-mini', () => api.staff.getAll());
@@ -402,7 +417,7 @@ function VisitSummary({ appointment, allTeeth }) {
   const numberingSystem = inferPermanentNumberingSystem(patientTeeth.map(getToothRawNumber));
   const p = appointment.patient?.person || (patients||[]).find(x => x.id === (appointment.patient?.id || appointment.patient_id))?.person || {};
   const s = appointment.staff?.person || (staff||[]).find(x => x.id === (appointment.staff?.id || appointment.staff_id))?.person || {};
-  const when = appointment.appointment_start_time ? new Date(appointment.appointment_start_time) : null;
+  const when = appointment.appointment_start_time || null;
   const rows = list.map(t => {
     const svc = (services||[]).find(sv => sv.id === t.service_id);
     const nums = Array.isArray(t.tooth_numbers) ? t.tooth_numbers : (t.tooth_number ? [t.tooth_number] : []);
@@ -441,11 +456,11 @@ function VisitSummary({ appointment, allTeeth }) {
       <div className="grid grid-cols-2 gap-3 text-sm">
         <div>
           <div className="text-xs text-app-muted">Date</div>
-          <div className="font-medium">{when ? when.toLocaleDateString() : '—'}</div>
+          <div className="font-medium">{when ? clinicDateTime.formatDate(when) : '—'}</div>
         </div>
         <div className="text-right">
           <div className="text-xs text-app-muted">Time</div>
-          <div className="font-medium">{when ? when.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—'}</div>
+          <div className="font-medium">{when ? clinicDateTime.formatTime(when, { timeZoneName: 'short' }) : '—'}</div>
         </div>
       </div>
       <div className="rounded border border-app-border overflow-hidden">
@@ -484,6 +499,7 @@ function VisitSummary({ appointment, allTeeth }) {
 
 function ServicesForAppointment({ appointment, selectedTooth, allTeeth, toothStatuses, appointmentsList }) {
   const router = useRouter();
+  const clinicDateTime = useClinicDateTime();
   const patientId = appointment.patient?.id || appointment.patient_id;
   const { data: services } = useSWR('services', () => api.service.getAll());
   const { data: treatments, mutate } = useSWR('treatments', () => api.treatments.getAll());
@@ -616,12 +632,12 @@ function ServicesForAppointment({ appointment, selectedTooth, allTeeth, toothSta
       return;
     }
 
-    const today = new Date();
-    const due = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 30);
+    const todayKey = clinicDateTime.todayKey();
+    const dueKey = clinicDateTime.addDaysToYmd(todayKey, 30);
     const created = await api.billing.create({
       patient_id: patientId,
-      issue_date: today.toISOString(),
-      due_date: due.toISOString(),
+      issue_date: clinicDateTime.dateOnlyToUtcIso(todayKey),
+      due_date: clinicDateTime.dateOnlyToUtcIso(dueKey),
       total_amount: selectedTotal,
       amount_paid: 0,
       status: 'Open',
@@ -735,7 +751,7 @@ function ServicesForAppointment({ appointment, selectedTooth, allTeeth, toothSta
             {history.map(h => (
               <div key={h.id} className="text-xs text-app-muted">
                 <span className="font-medium text-app-foreground">{h.service}</span>
-                {h.when ? ` · ${new Date(h.when).toLocaleDateString()} ${new Date(h.when).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''}
+                {h.when ? ` · ${clinicDateTime.formatDateTime(h.when)}` : ''}
                 {h.notes ? ` · ${h.notes}` : ''}
               </div>
             ))}
@@ -820,6 +836,7 @@ function ServicesForAppointment({ appointment, selectedTooth, allTeeth, toothSta
 
 function AppointmentFiles({ appointment, docTypes, documents, allTeeth, onUploaded }) {
   const { notify } = useToast();
+  const clinicDateTime = useClinicDateTime();
   const [file, setFile] = useState(null);
   const [desc, setDesc] = useState('');
   const [toothId, setToothId] = useState('');
@@ -871,7 +888,7 @@ function AppointmentFiles({ appointment, docTypes, documents, allTeeth, onUpload
         {list.map(d => (
           <div key={d.id} className="p-2 rounded border border-app-border flex items-center justify-between gap-2">
             <div className="min-w-0">
-              <div className="text-xs text-app-muted">{new Date(d.upload_date||Date.now()).toLocaleString()}</div>
+              <div className="text-xs text-app-muted">{clinicDateTime.formatDateTime(d.upload_date || Date.now())}</div>
               <div className="text-sm font-medium truncate">{d.description}</div>
               <div className="text-xs text-app-muted truncate">{d.document_path?.split('/').pop()}</div>
             </div>

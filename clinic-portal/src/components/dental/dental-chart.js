@@ -32,6 +32,7 @@ import { MacroButtons } from './macro-buttons';
 import { getAdultToothName, getPrimaryToothName } from "./tooth-data";
 import { DINO_ASSETS } from './dinodent-config';
 import { preloadDentalSprites } from './sprite-preloader';
+import { useClinicDateTime } from "@/contexts/ClinicSettingsContext";
 
 export default function DentalChart({
   patientId,
@@ -50,6 +51,7 @@ export default function DentalChart({
   refreshToken = 0,
 }) {
   const { mutate } = useSWRConfig();
+  const clinicDateTime = useClinicDateTime();
   const [toothStatuses, setToothStatuses] = useState({});
   const [statusMap, setStatusMap] = useState({});
   const [teethRaw, setTeethRaw] = useState([]);
@@ -1519,7 +1521,7 @@ function ConditionPanel({
                     {(h.treatments || []).slice(0,4).map(t => (
                       <div key={t.id} className="flex items-center justify-between text-[11px] text-slate-600">
                         <span className="truncate">{t.service_name}</span>
-                        <span className="text-slate-400 ml-2">{t.date ? new Date(t.date).toLocaleDateString() : ''}</span>
+                        <span className="text-slate-400 ml-2">{t.date ? clinicDateTime.formatDate(t.date) : ''}</span>
                       </div>
                     ))}
                     {(!h.treatments || h.treatments.length === 0) && (
@@ -1611,7 +1613,7 @@ function ConditionPanel({
                           </span>
                         </div>
                         <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] text-slate-400">
-                          {treatmentDate && <span>{new Date(treatmentDate).toLocaleDateString()}</span>}
+                          {treatmentDate && <span>{clinicDateTime.formatDate(treatmentDate)}</span>}
                           {surfaceLabel && <span className="rounded bg-slate-50 px-1.5 py-0.5 text-slate-500">Surface {String(surfaceLabel)}</span>}
                         </div>
                         {canComplete && (

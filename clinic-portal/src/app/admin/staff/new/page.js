@@ -15,10 +15,12 @@ import {
 } from '@/components/ui/select';
 import { useRouter } from 'next/navigation';
 import { useToast } from '@/components/ui/toast';
+import { useClinicDateTime } from '@/contexts/ClinicSettingsContext';
 
 export default function NewStaffPage() {
   const router = useRouter();
   const { notify } = useToast();
+  const clinicDateTime = useClinicDateTime();
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
@@ -42,7 +44,7 @@ export default function NewStaffPage() {
         email: email,
         phone_number: phone,
         address: address,
-        date_of_birth: dateOfBirth,
+        date_of_birth: dateOfBirth ? clinicDateTime.dateOnlyToUtcIso(dateOfBirth) : undefined,
         gender: gender,
       },
       role_id: roleId,
