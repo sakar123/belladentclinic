@@ -1,0 +1,8 @@
+[extend]
+useDefault = true
+
+[[rules]]
+id = "workstation-ssh-helper"
+description = "Workstation SSH credential setup in a shell or workflow file"
+path = '''(?i)\.(?:sh|bash|zsh|fish|ps1|ya?ml)$'''
+regex = '''(?i)\b(?:ssh-add|ssh-agent|sshpass)\b'''
