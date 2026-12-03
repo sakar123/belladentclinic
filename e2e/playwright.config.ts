@@ -2,12 +2,15 @@ import { defineConfig, devices } from '@playwright/test';
 import dotenv from 'dotenv';
 import fs from 'node:fs';
 import path from 'node:path';
+import { localApiBaseUrl } from './fixtures/targets';
 
 dotenv.config({ path: path.resolve(__dirname, '.env'), quiet: true });
 
 const portalUrl = process.env.E2E_PORTAL_URL ?? 'http://localhost:3000';
 const landingUrl = process.env.E2E_LANDING_URL ?? 'http://localhost:3001';
-const apiUrl = process.env.E2E_API_URL ?? 'http://localhost:8082/api';
+const apiUrl = localApiBaseUrl();
+const artifactDir = process.env.E2E_ARTIFACT_DIR ?? 'artifacts';
+const landingPort = new URL(landingUrl).port || '3001';
 const authFile = path.resolve(__dirname, '.auth/staff.json');
 const startApps = process.env.E2E_START_APPS !== 'false';
 const startPortal = startApps && process.env.E2E_START_PORTAL !== 'false';
@@ -20,7 +23,7 @@ const video = (process.env.E2E_VIDEO ?? 'retain-on-failure') as
 
 export default defineConfig({
   testDir: '.',
-  outputDir: 'artifacts/test-results',
+  outputDir: path.join(artifactDir, 'test-results'),
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 2 : 0,
@@ -29,17 +32,18 @@ export default defineConfig({
   expect: { timeout: 10_000 },
   reporter: [
     ['list'],
-    ['html', { outputFolder: 'artifacts/playwright-report', open: 'never' }],
-    ['junit', { outputFile: 'artifacts/results.xml' }],
+    ['html', { outputFolder: path.join(artifactDir, 'playwright-report'), open: 'never' }],
+    ['junit', { outputFile: path.join(artifactDir, 'results.xml') }],
   ],
   webServer: startApps
     ? [
         ...(startPortal ? [
         {
-          command: `NEXT_PUBLIC_API_BASE_URL=${apiUrl} npm run dev`,
+          command: 'npm run dev',
+          env: { NEXT_PUBLIC_API_BASE_URL: apiUrl },
           cwd: path.resolve(__dirname, '../clinic-portal'),
           url: portalUrl,
-          reuseExistingServer: true,
+          reuseExistingServer: !process.env.CI,
           timeout: 120_000,
           stdout: 'pipe' as const,
           stderr: 'pipe' as const,
@@ -47,10 +51,11 @@ export default defineConfig({
         ] : []),
         ...(startLanding ? [
         {
-          command: `NEXT_PUBLIC_API_BASE_URL=${apiUrl} npm run dev -- --port 3001`,
+          command: 'npm run dev -- --port ' + landingPort,
+          env: { NEXT_PUBLIC_API_BASE_URL: new URL(apiUrl).origin },
           cwd: path.resolve(__dirname, '../clinic-landingpage'),
           url: landingUrl,
-          reuseExistingServer: true,
+          reuseExistingServer: !process.env.CI,
           timeout: 120_000,
           stdout: 'pipe' as const,
           stderr: 'pipe' as const,

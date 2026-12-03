@@ -6,9 +6,9 @@
   "scripts": {
     "auth:capture": "E2E_START_LANDING=false playwright test --project=auth-capture --headed --workers=1",
     "install:browsers": "playwright install chromium",
-    "stack:up": "docker compose -f ../docker-compose.yml -f docker-compose.e2e.yml --profile api up -d --build",
-    "stack:status": "docker compose -f ../docker-compose.yml -f docker-compose.e2e.yml ps",
-    "stack:stop": "docker compose -f ../docker-compose.yml -f docker-compose.e2e.yml stop api db",
+    "stack:up": "docker compose -f docker-compose.e2e.yml up -d --build --wait --wait-timeout 90 && node scripts/wait-for-stack.mjs",
+    "stack:status": "docker compose -f docker-compose.e2e.yml ps",
+    "stack:stop": "docker compose -f docker-compose.e2e.yml stop",
     "test": "playwright test --project=api --project=landing-chromium --project=portal-chromium",
     "test:api": "E2E_START_APPS=false playwright test --project=api",
     "test:landing": "E2E_START_PORTAL=false playwright test --project=landing-chromium",

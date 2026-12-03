@@ -123,13 +123,24 @@ jobs:
         run: npx playwright install --with-deps chromium
         working-directory: e2e
       - name: Start disposable API and Postgres
+        id: stack
         run: npm run stack:up
         working-directory: e2e
       - name: API smoke
+        env:
+          E2E_ARTIFACT_DIR: artifacts/api
         run: npm run test:api
         working-directory: e2e
       - name: Landing browser smoke
+        if: ${{ !cancelled() && steps.stack.outcome == 'success' }}
+        env:
+          E2E_ALLOW_WRITES: 'true'
+          E2E_ARTIFACT_DIR: artifacts/landing
         run: npm run test:landing
+        working-directory: e2e
+      - name: Capture disposable service diagnostics
+        if: failure()
+        run: docker compose -f docker-compose.e2e.yml logs --no-color --tail 150
         working-directory: e2e
       - name: Upload Playwright evidence
         if: always()
@@ -141,5 +152,58 @@ jobs:
           retention-days: 14
       - name: Stop disposable stack
         if: always()
-        run: docker compose -f ../docker-compose.yml -f docker-compose.e2e.yml down --volumes
+        run: docker compose -f docker-compose.e2e.yml down --volumes
         working-directory: e2e
+
+  repair-queue:
+    name: Reconcile main CI repair issue
+    needs: [backend, portal, landing, public-e2e]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - uses: actions/github-script@v8
+        env:
+          GATE_RESULTS: ${{ toJSON(needs) }}
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const gates = JSON.parse(process.env.GATE_RESULTS);
+            const failed = Object.entries(gates).filter(([, gate]) => gate.result === 'failure');
+            const allPassed = Object.values(gates).every(gate => gate.result === 'success');
+            if (!failed.length && !allPassed) return;
+
+            const marker = '<!-- clinic-automation:main-ci -->';
+            const label = 'ci-repair';
+            const title = '[CI] Main needs repair';
+            const runUrl = `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`;
+            const open = await github.paginate(github.rest.issues.listForRepo, {
+              owner, repo, state: 'open', labels: label,
+            });
+            const issue = open.find(item => !item.pull_request
+              && item.user?.login === 'github-actions[bot]' && item.body?.includes(marker));
+
+            if (allPassed) {
+              if (issue) {
+                await github.rest.issues.createComment({ owner, repo, issue_number: issue.number, body: `Main CI passed again. ${runUrl}` });
+                await github.rest.issues.update({ owner, repo, issue_number: issue.number, state: 'closed', state_reason: 'completed' });
+              }
+              return;
+            }
+
+            const body = `${marker}\n\nMain CI failed in ${failed.map(([name]) => name).join(', ')}.\n\nRevision: \`${context.sha}\`\n\nRun: ${runUrl}\n\nReproduce the failed check in a clean checkout and verify the repair on a pull request.`;
+            if (issue) {
+              if (issue.body !== body) {
+                await github.rest.issues.update({ owner, repo, issue_number: issue.number, body });
+              }
+            } else {
+              try {
+                await github.rest.issues.getLabel({ owner, repo, name: label });
+              } catch (error) {
+                if (error.status !== 404) throw error;
+                await github.rest.issues.createLabel({ owner, repo, name: label, color: 'B60205' });
+              }
+              await github.rest.issues.create({ owner, repo, title, labels: [label], body });
+            }
