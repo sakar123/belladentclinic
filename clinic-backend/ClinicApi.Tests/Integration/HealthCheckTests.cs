@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Threading.Tasks;
 using ClinicApi.Tests.Fixtures;
 using FluentAssertions;
@@ -20,8 +21,8 @@ public class HealthCheckTests : IClassFixture<ApiTestFixture>
     {
         var resp = await _fixture.Client.GetAsync("/HealthCheck");
         resp.StatusCode.Should().Be(HttpStatusCode.OK);
-        var text = await resp.Content.ReadAsStringAsync();
-        text.Should().Be("Healthy");
+        var value = await resp.Content.ReadFromJsonAsync<string>();
+        value.Should().Be("Healthy");
     }
 }
 

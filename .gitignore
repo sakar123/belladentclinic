@@ -96,7 +96,8 @@ uploads/
 
 # Testing/Coverage
 coverage/
-*.trx # .NET test results
+TestResults/
+*.trx
 e2e/.auth/
 e2e/artifacts/
 e2e/test-results/

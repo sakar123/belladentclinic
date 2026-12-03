@@ -1,4 +1,5 @@
 using ClinicApi.Data.Repositories;
+using ClinicApi.Tests.Utilities;
 using ClinicApi.Models.DTOs;
 using ClinicApi.Models.Entities;
 using ClinicApi.Services;
@@ -12,8 +13,9 @@ using Xunit;
 // Note: The namespace is kept as 'Appointments' to avoid conflicts with class names.
 namespace ClinicApi.Tests.Unit.Appointments
 {
-    public class AppointmentServiceTests
+    public class AppointmentServiceTests : IDisposable
     {
+        private readonly ClinicApi.Data.DentalClinicContext _queryDb = TestDatabase.Create();
         private readonly Mock<IRepository<Appointment>> _mockAppointmentRepo;
         private readonly Mock<IRepository<AppointmentStatus>> _mockStatusRepo;
         private readonly Mock<IRepository<Patient>> _mockPatientRepo;
@@ -26,6 +28,7 @@ namespace ClinicApi.Tests.Unit.Appointments
             _mockStatusRepo = new Mock<IRepository<AppointmentStatus>>();
             _mockPatientRepo = new Mock<IRepository<Patient>>();
             _mockStaffRepo = new Mock<IRepository<ClinicApi.Models.Entities.Staff>>();
+            _mockPatientRepo.Setup(repo => repo.GetAll()).Returns(_queryDb.Patient);
 
             _sut = new AppointmentService(
                 _mockAppointmentRepo.Object,
@@ -37,6 +40,8 @@ namespace ClinicApi.Tests.Unit.Appointments
                 new Mock<INotificationOrchestrator>().Object
             );
         }
+
+        public void Dispose() => _queryDb.Dispose();
 
         // CORRECTED: This helper method now correctly initializes all 'required' properties
         // for Appointment and its nested required entities like Patient and Staff.
@@ -136,7 +141,10 @@ namespace ClinicApi.Tests.Unit.Appointments
                 reason_for_visit = "Test"
             };
 
-            _mockPatientRepo.Setup(repo => repo.ExistsAsync(appointmentDto.patient_id)).ReturnsAsync(true);
+            var patient = CreateTestAppointment(Guid.NewGuid()).patient;
+            patient.id = appointmentDto.patient_id;
+            _queryDb.Patient.Add(patient);
+            await _queryDb.SaveChangesAsync();
             _mockStaffRepo.Setup(repo => repo.ExistsAsync(appointmentDto.staff_id)).ReturnsAsync(true);
             _mockStatusRepo.Setup(repo => repo.ExistsAsync(appointmentDto.status_id)).ReturnsAsync(true);
 
@@ -162,7 +170,7 @@ namespace ClinicApi.Tests.Unit.Appointments
 
             // Assert
             result.Should().BeTrue();
-            _mockAppointmentRepo.Verify(repo => repo.Delete(appointment), Times.Once);
+            _mockAppointmentRepo.Verify(repo => repo.DeleteAsync(appointment), Times.Once);
             _mockAppointmentRepo.Verify(repo => repo.SaveChangesAsync(), Times.Once);
         }
 
@@ -178,7 +186,7 @@ namespace ClinicApi.Tests.Unit.Appointments
 
             // Assert
             result.Should().BeFalse();
-            _mockAppointmentRepo.Verify(repo => repo.Delete(It.IsAny<Appointment>()), Times.Never);
+            _mockAppointmentRepo.Verify(repo => repo.DeleteAsync(It.IsAny<Appointment>()), Times.Never);
         }
     }
 }

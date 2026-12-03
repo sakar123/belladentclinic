@@ -35,7 +35,8 @@ namespace ClinicApi.Tests.Unit.Documents
                 _mockPatientRepo.Object,
                 _mockDocTypeRepo.Object,
                 _mockToothRepo.Object,
-                _mockTreatmentRepo.Object
+                _mockTreatmentRepo.Object,
+                Mock.Of<IFileStorageService>()
             );
         }
 
@@ -160,7 +161,7 @@ namespace ClinicApi.Tests.Unit.Documents
 
             // Assert
             result.Should().BeTrue();
-            _mockDocumentRepo.Verify(repo => repo.Delete(document), Times.Once);
+            _mockDocumentRepo.Verify(repo => repo.DeleteAsync(document), Times.Once);
             _mockDocumentRepo.Verify(repo => repo.SaveChangesAsync(), Times.Once);
         }
     }

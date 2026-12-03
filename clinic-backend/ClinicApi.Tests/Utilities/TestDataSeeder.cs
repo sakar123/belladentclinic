@@ -100,7 +100,7 @@ namespace ClinicApi.Tests.Utilities
                 due_date = DateTime.UtcNow.AddDays(30),
                 total_amount = 500,
                 amount_paid = 200,
-                status = BillStatusEnum.Partial,
+                status = BillStatusEnum.Partial.ToString(),
                 patient = await context.Patient.FindAsync(patientId),
                 billing_line_Item = new List<BillingLineItem>(),
                 payment = new List<Payment>()
@@ -332,12 +332,11 @@ namespace ClinicApi.Tests.Utilities
                 patient_id = appointment.patient_id,
                 staff_id = staff.id,
                 service_id = service.id,
-                tooth_id = tooth.id,
                 appointment = appointment,
                 patient = appointment.patient,
                 staff = staff,
                 service = service,
-                tooth = tooth,
+                teeth = new List<Tooth> { tooth },
                 prescriptions = new List<Prescription>(),
                 billing_line_item = new List<BillingLineItem>(),
                 documents = new List<Document>()

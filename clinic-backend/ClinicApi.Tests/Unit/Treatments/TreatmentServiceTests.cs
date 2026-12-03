@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using ClinicApi.Data.Repositories;
+using ClinicApi.Tests.Utilities;
 using ClinicApi.Models.DTOs;
 using ClinicApi.Models.Entities;
 using ClinicApi.Services;
@@ -12,8 +13,9 @@ using Xunit;
 
 namespace ClinicApi.Tests.Unit.Treatments
 {
-    public class TreatmentServiceTests
+    public class TreatmentServiceTests : IDisposable
     {
+        private readonly ClinicApi.Data.DentalClinicContext _queryDb = TestDatabase.Create();
         private readonly Mock<IRepository<Treatment>> _mockTreatmentRepo;
         private readonly Mock<IRepository<Appointment>> _mockAppointmentRepo;
         private readonly Mock<IRepository<Patient>> _mockPatientRepo;
@@ -28,15 +30,24 @@ namespace ClinicApi.Tests.Unit.Treatments
             _mockPatientRepo = new Mock<IRepository<Patient>>();
             _mockStaffRepo = new Mock<IRepository<ClinicApi.Models.Entities.Staff>>();
             _mockServiceRepo = new Mock<IRepository<Service>>();
+            _mockTreatmentRepo.Setup(repo => repo.GetAll()).Returns(_queryDb.Treatment);
 
             _sut = new TreatmentService(
                 _mockTreatmentRepo.Object,
                 _mockAppointmentRepo.Object,
                 _mockPatientRepo.Object,
                 _mockStaffRepo.Object,
-                _mockServiceRepo.Object
+                _mockServiceRepo.Object,
+                Mock.Of<IRepository<Tooth>>(),
+                Mock.Of<IRepository<ToothStatus>>(),
+                Mock.Of<IRepository<Billing>>(),
+                Mock.Of<IRepository<BillingLineItem>>(),
+                Mock.Of<IRepository<SurfacePricingTier>>(),
+                Mock.Of<IRepository<TreatmentToothSurface>>()
             );
         }
+
+        public void Dispose() => _queryDb.Dispose();
 
         private Treatment CreateTestTreatment(Guid id)
         {
@@ -64,7 +75,7 @@ namespace ClinicApi.Tests.Unit.Treatments
                 prescriptions = new List<Prescription>(),
                 billing_line_item = new List<BillingLineItem>(),
                 documents = new List<Document>(),
-                Tooth = new Tooth { patient = patient, tooth_name ="molar",tooth_status = new ToothStatus { teeth = new List<Tooth>() } }
+                teeth = new List<Tooth> { new() { patient = patient, tooth_number = 11, tooth_name = "molar", tooth_status = new ToothStatus() } }
             };
         }
 
@@ -72,8 +83,8 @@ namespace ClinicApi.Tests.Unit.Treatments
         public async Task GetAllTreatmentsAsync_WhenTreatmentsExist_ShouldReturnDtos()
         {
             // Arrange
-            var treatments = new List<Treatment> { CreateTestTreatment(Guid.NewGuid()), CreateTestTreatment(Guid.NewGuid()) };
-            _mockTreatmentRepo.Setup(repo => repo.GetAllAsync()).ReturnsAsync(treatments);
+            await TestDataSeeder.SeedFullTreatmentScenarioAsync(_queryDb);
+            await TestDataSeeder.SeedFullTreatmentScenarioAsync(_queryDb);
 
             // Act
             var result = await _sut.GetAllTreatmentsAsync();
@@ -87,8 +98,7 @@ namespace ClinicApi.Tests.Unit.Treatments
         public async Task GetTreatmentByIdAsync_WhenTreatmentExists_ShouldReturnCorrectDto()
         {
             // Arrange
-            var treatment = CreateTestTreatment(Guid.NewGuid());
-            _mockTreatmentRepo.Setup(repo => repo.GetByIdAsync(treatment.id)).ReturnsAsync(treatment);
+            var treatment = await TestDataSeeder.SeedFullTreatmentScenarioAsync(_queryDb);
 
             // Act
             var result = await _sut.GetTreatmentByIdAsync(treatment.id);
@@ -117,7 +127,6 @@ namespace ClinicApi.Tests.Unit.Treatments
         {
             // Arrange
             var dto = new TreatmentDTO { appointment_id = Guid.NewGuid(), patient_id = Guid.NewGuid(), staff_id = Guid.NewGuid(), service_id = Guid.NewGuid() };
-             _mockTreatmentRepo.Setup(repo => repo.GetByIdAsync(It.IsAny<Guid>())).ReturnsAsync((Treatment)null);
 
             // Act
             Func<Task> act = () => _sut.UpdateTreatmentAsync(Guid.NewGuid(), dto);
@@ -138,7 +147,7 @@ namespace ClinicApi.Tests.Unit.Treatments
             
             // Assert
             result.Should().BeTrue();
-            _mockTreatmentRepo.Verify(r => r.Delete(treatment), Times.Once);
+            _mockTreatmentRepo.Verify(r => r.DeleteAsync(treatment), Times.Once);
             _mockTreatmentRepo.Verify(r => r.SaveChangesAsync(), Times.Once);
         }
     }

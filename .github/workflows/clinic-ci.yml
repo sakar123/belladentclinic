@@ -8,7 +8,7 @@ on:
       - 'clinic-portal/**'
       - 'clinic-landingpage/**'
       - 'e2e/**'
-      - '.github/workflows/clinic-ci.yml'
+      - '.github/workflows/**'
   push:
     branches: [main]
     paths:
@@ -17,7 +17,7 @@ on:
       - 'clinic-portal/**'
       - 'clinic-landingpage/**'
       - 'e2e/**'
-      - '.github/workflows/clinic-ci.yml'
+      - '.github/workflows/**'
   workflow_dispatch:
 
 permissions:
@@ -42,14 +42,7 @@ jobs:
       - name: Build
         run: dotnet build clinic-backend/ClinicApi/ClinicApi.csproj -c Release --no-restore
       - name: Test
-        id: backend-tests
-        continue-on-error: ${{ vars.ENFORCE_BACKEND_TESTS != 'true' }}
         run: dotnet test clinic-backend/Clinic-Api.sln -c Release --no-restore --logger "trx;LogFileName=clinic-tests.trx"
-      - name: Report known backend test drift
-        if: steps.backend-tests.outcome == 'failure' && vars.ENFORCE_BACKEND_TESTS != 'true'
-        run: |
-          echo '### Backend test debt detected' >> "${GITHUB_STEP_SUMMARY}"
-          echo 'The API build passed, but the legacy test project does not currently compile. Set repository variable `ENFORCE_BACKEND_TESTS=true` after the drift is repaired to make this a hard gate.' >> "${GITHUB_STEP_SUMMARY}"
       - name: Upload backend test results
         if: always()
         uses: actions/upload-artifact@v4

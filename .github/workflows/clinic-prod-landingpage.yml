@@ -18,7 +18,14 @@ env:
   CF_DIST_ID: EVJQEPK1BANWB
 
 jobs:
+  require-ci:
+    uses: ./.github/workflows/clinic-release-gate.yml
+    permissions:
+      actions: read
+      contents: read
+
   build-and-deploy:
+    needs: require-ci
     runs-on: ubuntu-latest
     environment: prod   # change this if your environment name is different
 

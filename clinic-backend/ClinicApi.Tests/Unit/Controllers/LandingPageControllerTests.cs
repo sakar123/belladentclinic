@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using ClinicApi.Controllers;
 using ClinicApi.Models.DTOs;
+using ClinicApi.Models.Entities;
 using ClinicApi.Services;
 using FluentAssertions;
 using Microsoft.AspNetCore.Mvc;
@@ -63,7 +64,13 @@ public class LandingPageControllerTests
             Message = "Please call"
         };
         _apptSvc.Setup(s => s.CreateAppointmentFromLandingPageAsync(request))
-            .ReturnsAsync(new Models.Entities.Appointment { id = Guid.NewGuid() });
+            .ReturnsAsync(new Appointment
+            {
+                id = Guid.NewGuid(),
+                patient = new Patient { Person = new Person { first_name = "John", last_name = "Doe" } },
+                staff = new Staff(),
+                status = new AppointmentStatus { name = "Pending" }
+            });
 
         var sut = CreateSut();
         var resp = await sut.CreateAppointmentAsync(request);

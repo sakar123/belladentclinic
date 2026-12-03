@@ -77,7 +77,7 @@ namespace ClinicApi.Tests.Integration
                 due_date = DateTime.UtcNow.AddDays(30),
                 total_amount = 250,
                 amount_paid = 100,
-                status = BillStatusEnum.Partial
+                status = BillStatusEnum.Partial.ToString()
             };
 
             // Act

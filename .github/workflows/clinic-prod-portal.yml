@@ -5,7 +5,6 @@ on:
     branches: [ main ]
     paths:
       - 'clinic-portal/**'
-      - '.github/workflows/clinic-prod-portal.yml'
   workflow_dispatch:
     inputs:
       portal_server_name:
@@ -51,7 +50,14 @@ env:
   NEXT_PUBLIC_FRONTEND_LOGS: ${{ vars.PORTAL_NEXT_PUBLIC_FRONTEND_LOGS || '0' }}
 
 jobs:
+  require-ci:
+    uses: ./.github/workflows/clinic-release-gate.yml
+    permissions:
+      actions: read
+      contents: read
+
   build-and-deploy:
+    needs: require-ci
     runs-on: ubuntu-latest
     environment: prod
 

@@ -123,7 +123,7 @@ namespace ClinicApi.Tests.Unit.Specialties
             // Assert
             result.Should().NotBeNull();
             result.name.Should().Be("Updated Name");
-            _mockSpecialtyRepo.Verify(r => r.Update(It.Is<Specialty>(s => s.id == specialtyId)), Times.Once);
+            _mockSpecialtyRepo.Verify(r => r.UpdateAsync(It.Is<Specialty>(s => s.id == specialtyId)), Times.Once);
             _mockSpecialtyRepo.Verify(r => r.SaveChangesAsync(), Times.Once);
         }
 
@@ -139,7 +139,7 @@ namespace ClinicApi.Tests.Unit.Specialties
 
             // Assert
             result.Should().BeTrue();
-            _mockSpecialtyRepo.Verify(r => r.Delete(specialty), Times.Once);
+            _mockSpecialtyRepo.Verify(r => r.DeleteAsync(specialty), Times.Once);
             _mockSpecialtyRepo.Verify(r => r.SaveChangesAsync(), Times.Once);
         }
         

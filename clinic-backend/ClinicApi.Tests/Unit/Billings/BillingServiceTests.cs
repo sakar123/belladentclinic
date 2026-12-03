@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using ClinicApi.Data.Repositories;
+using ClinicApi.Tests.Utilities;
 using ClinicApi.Models.DTOs;
 using ClinicApi.Models.Entities;
 using ClinicApi.Services;
@@ -14,8 +15,9 @@ using Xunit;
 // Namespace is based on your project structure.
 namespace ClinicApi.Tests.Unit.Billings
 {
-    public class BillingServiceTests
+    public class BillingServiceTests : IDisposable
     {
+        private readonly ClinicApi.Data.DentalClinicContext _queryDb = TestDatabase.Create();
         private readonly Mock<IRepository<Billing>> _mockBillingRepo;
         private readonly Mock<IRepository<Patient>> _mockPatientRepo;
         private readonly IBillingService _sut; // System Under Test
@@ -24,13 +26,19 @@ namespace ClinicApi.Tests.Unit.Billings
         {
             _mockBillingRepo = new Mock<IRepository<Billing>>();
             _mockPatientRepo = new Mock<IRepository<Patient>>();
+            _mockBillingRepo.Setup(repo => repo.GetAll()).Returns(_queryDb.Billing);
 
             // Initializing the service with its actual dependencies from your code.
             _sut = new BillingService(
                 _mockBillingRepo.Object,
-                _mockPatientRepo.Object
+                _mockPatientRepo.Object,
+                Mock.Of<IRepository<Payment>>(),
+                Mock.Of<IRepository<BillingLineItem>>(),
+                Mock.Of<IRepository<Service>>()
             );
         }
+
+        public void Dispose() => _queryDb.Dispose();
 
         // Helper method to create a valid Billing entity for tests, satisfying 'required' properties.
         private Billing CreateTestBilling(Guid id)
@@ -66,7 +74,8 @@ namespace ClinicApi.Tests.Unit.Billings
                 CreateTestBilling(Guid.NewGuid()),
                 CreateTestBilling(Guid.NewGuid())
             };
-            _mockBillingRepo.Setup(repo => repo.GetAllAsync()).ReturnsAsync(billings);
+            _queryDb.Billing.AddRange(billings);
+            await _queryDb.SaveChangesAsync();
 
             // Act
             var result = await _sut.GetAllBillingsAsync();
@@ -82,7 +91,8 @@ namespace ClinicApi.Tests.Unit.Billings
         {
             // Arrange
             var billing = CreateTestBilling(Guid.NewGuid());
-            _mockBillingRepo.Setup(repo => repo.GetByIdAsync(billing.id)).ReturnsAsync(billing);
+            _queryDb.Billing.Add(billing);
+            await _queryDb.SaveChangesAsync();
 
             // Act
             var result = await _sut.GetBillingByIdAsync(billing.id);
@@ -95,9 +105,6 @@ namespace ClinicApi.Tests.Unit.Billings
         [Fact]
         public async Task GetBillingByIdAsync_WhenBillingDoesNotExist_ShouldReturnNull()
         {
-            // Arrange
-            _mockBillingRepo.Setup(repo => repo.GetByIdAsync(It.IsAny<Guid>())).ReturnsAsync((Billing)null);
-
             // Act
             var result = await _sut.GetBillingByIdAsync(Guid.NewGuid());
 
@@ -163,7 +170,7 @@ namespace ClinicApi.Tests.Unit.Billings
 
             // Assert
             result.Should().BeTrue();
-            _mockBillingRepo.Verify(repo => repo.Delete(billing), Times.Once);
+            _mockBillingRepo.Verify(repo => repo.DeleteAsync(billing), Times.Once);
             _mockBillingRepo.Verify(repo => repo.SaveChangesAsync(), Times.Once);
         }
 
@@ -179,7 +186,7 @@ namespace ClinicApi.Tests.Unit.Billings
             
             // Assert
             result.Should().BeFalse();
-            _mockBillingRepo.Verify(repo => repo.Delete(It.IsAny<Billing>()), Times.Never);
+            _mockBillingRepo.Verify(repo => repo.DeleteAsync(It.IsAny<Billing>()), Times.Never);
         }
     }
 }

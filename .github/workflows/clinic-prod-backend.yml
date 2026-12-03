@@ -5,8 +5,8 @@ on:
     branches: [main]
     paths:
       - 'clinic-backend/**'
+      - '!clinic-backend/ClinicApi.Tests/**'
       - 'clinic-db/**'
-      - '.github/workflows/clinic-prod-backend.yml'
   workflow_dispatch:
 
 permissions:
@@ -27,7 +27,14 @@ env:
   PUBLIC_API_URL: https://api.belladentclinic.com/api
 
 jobs:
+  require-ci:
+    uses: ./.github/workflows/clinic-release-gate.yml
+    permissions:
+      actions: read
+      contents: read
+
   build-and-deploy:
+    needs: require-ci
     runs-on: ubuntu-latest
     environment: prod
     timeout-minutes: 30
