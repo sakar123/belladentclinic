@@ -1,10 +1,13 @@
 using System;
 using System.Linq;
 using ClinicApi.Data;
+using ClinicApi.Services;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Moq;
 
 namespace ClinicApi.Tests.Helpers
 {
@@ -15,30 +18,21 @@ namespace ClinicApi.Tests.Helpers
 
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
+            builder.UseEnvironment("E2E");
             builder.ConfigureServices(services =>
             {
-                var dbContextDescriptors = services
-                    .Where(d => d.ServiceType.IsGenericType &&
-                                d.ServiceType.GetGenericTypeDefinition() == typeof(DbContextOptions<>) &&
-                                d.ServiceType.GenericTypeArguments.Contains(typeof(DentalClinicContext)))
-                    .ToList();
-                
-                var dbContextDescriptor = services.SingleOrDefault(d => d.ServiceType == typeof(DentalClinicContext));
-                if (dbContextDescriptor != null)
-                {
-                    dbContextDescriptors.Add(dbContextDescriptor);
-                }
-
-                foreach (var descriptor in dbContextDescriptors)
+                // Replace the pool, its lease and option registrations before adding the test provider.
+                foreach (var descriptor in services.Where(d =>
+                    d.ServiceType == typeof(DentalClinicContext) ||
+                    d.ServiceType == typeof(DbContextOptions) ||
+                    d.ServiceType.GenericTypeArguments.Contains(typeof(DentalClinicContext))).ToArray())
                 {
                     services.Remove(descriptor);
                 }
-                
-                // Add the DbContext using the consistent database name.
-                services.AddDbContext<DentalClinicContext>(options =>
-                {
-                    options.UseInMemoryDatabase(_dbName);
-                });
+
+                services.AddDbContext<DentalClinicContext>(options => options.UseInMemoryDatabase(_dbName));
+                services.RemoveAll<IFileStorageService>();
+                services.AddSingleton(Mock.Of<IFileStorageService>());
             });
         }
     }

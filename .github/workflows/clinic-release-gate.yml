@@ -1,0 +1,50 @@
+name: Require Clinic Suite CI for production
+
+on:
+  workflow_call:
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  verify:
+    name: Verify CI for the release revision
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/github-script@v8
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const branch = 'main';
+            const sha = context.sha;
+            if (context.ref !== 'refs/heads/main') {
+              throw new Error('Production releases must use main.');
+            }
+
+            const deadline = Date.now() + 18 * 60_000;
+            const repository = `${owner}/${repo}`.toLowerCase();
+            while (Date.now() < deadline) {
+              const { data: current } = await github.rest.git.getRef({ owner, repo, ref: 'heads/main' });
+              if (current.object.sha !== sha) throw new Error('Main moved before the release could be verified.');
+
+              const { data } = await github.rest.actions.listWorkflowRuns({
+                owner, repo, workflow_id: 'clinic-ci.yml', branch, head_sha: sha, per_page: 20,
+              });
+              const run = data.workflow_runs
+                .filter(candidate => candidate.head_sha === sha
+                  && candidate.head_branch === branch
+                  && candidate.head_repository?.full_name.toLowerCase() === repository
+                  && ['push', 'workflow_dispatch'].includes(candidate.event))
+                .sort((a, b) => b.id - a.id)[0];
+              if (run?.status === 'completed') {
+                if (run.conclusion !== 'success') {
+                  throw new Error(`Clinic Suite CI ${run.conclusion} for ${sha}. ${run.html_url}`);
+                }
+                core.info(`Verified Clinic Suite CI for ${sha}. ${run.html_url}`);
+                return;
+              }
+              await new Promise(resolve => setTimeout(resolve, 15_000));
+            }
+            throw new Error(`No successful Clinic Suite CI run appeared for ${sha}. Run Clinic Suite CI on main and retry.`);

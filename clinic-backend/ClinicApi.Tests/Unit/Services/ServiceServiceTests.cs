@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using ClinicApi.Data.Repositories;
+using ClinicApi.Tests.Utilities;
 using ClinicApi.Models.DTOs;
 using ClinicApi.Models.Entities;
 using ClinicApi.Services;
@@ -12,8 +13,9 @@ using Xunit;
 
 namespace ClinicApi.Tests.Unit.Services
 {
-    public class ServiceServiceTests
+    public class ServiceServiceTests : IDisposable
     {
+        private readonly ClinicApi.Data.DentalClinicContext _queryDb = TestDatabase.Create();
         private readonly Mock<IRepository<Service>> _mockServiceRepo;
         private readonly Mock<IRepository<Specialty>> _mockSpecialtyRepo;
         private readonly IServiceService _sut;
@@ -23,6 +25,7 @@ namespace ClinicApi.Tests.Unit.Services
             _mockServiceRepo = new Mock<IRepository<Service>>();
             _mockSpecialtyRepo = new Mock<IRepository<Specialty>>();
 
+            _mockServiceRepo.Setup(repo => repo.GetAll()).Returns(_queryDb.Service);
             _sut = new ServiceService(
                 _mockServiceRepo.Object,
                 _mockSpecialtyRepo.Object
@@ -36,7 +39,7 @@ namespace ClinicApi.Tests.Unit.Services
                 id = id,
                 name = "Test Service",
                 cost = 100,
-                specialty = new Specialty { staff = new List<ClinicApi.Models.Entities.Staff>(), services = new List<Service>() },
+                specialty = new Specialty { name = "Test Specialty" },
                 treatments = new List<Treatment>()
             };
         }
@@ -46,7 +49,8 @@ namespace ClinicApi.Tests.Unit.Services
         {
             // Arrange
             var services = new List<Service> { CreateTestService(Guid.NewGuid()), CreateTestService(Guid.NewGuid()) };
-            _mockServiceRepo.Setup(repo => repo.GetAllAsync()).ReturnsAsync(services);
+            _queryDb.Service.AddRange(services);
+            await _queryDb.SaveChangesAsync();
 
             // Act
             var result = await _sut.GetAllServicesAsync();
@@ -61,7 +65,8 @@ namespace ClinicApi.Tests.Unit.Services
         {
             // Arrange
             var service = CreateTestService(Guid.NewGuid());
-            _mockServiceRepo.Setup(repo => repo.GetByIdAsync(service.id)).ReturnsAsync(service);
+            _queryDb.Service.Add(service);
+            await _queryDb.SaveChangesAsync();
 
             // Act
             var result = await _sut.GetServiceByIdAsync(service.id);
@@ -74,9 +79,6 @@ namespace ClinicApi.Tests.Unit.Services
         [Fact]
         public async Task GetServiceByIdAsync_WhenServiceDoesNotExist_ShouldReturnNull()
         {
-            // Arrange
-            _mockServiceRepo.Setup(repo => repo.GetByIdAsync(It.IsAny<Guid>())).ReturnsAsync((Service)null);
-
             // Act
             var result = await _sut.GetServiceByIdAsync(Guid.NewGuid());
 
@@ -143,7 +145,7 @@ namespace ClinicApi.Tests.Unit.Services
             // Assert
             result.Should().NotBeNull();
             result.cost.Should().Be(200);
-            _mockServiceRepo.Verify(r => r.Update(It.Is<Service>(s => s.id == serviceId)), Times.Once);
+            _mockServiceRepo.Verify(r => r.UpdateAsync(It.Is<Service>(s => s.id == serviceId)), Times.Once);
             _mockServiceRepo.Verify(r => r.SaveChangesAsync(), Times.Once);
         }
         
@@ -159,7 +161,7 @@ namespace ClinicApi.Tests.Unit.Services
 
             // Assert
             result.Should().BeTrue();
-            _mockServiceRepo.Verify(r => r.Delete(service), Times.Once);
+            _mockServiceRepo.Verify(r => r.DeleteAsync(service), Times.Once);
             _mockServiceRepo.Verify(r => r.SaveChangesAsync(), Times.Once);
         }
 
@@ -175,6 +177,8 @@ namespace ClinicApi.Tests.Unit.Services
             // Assert
             result.Should().BeFalse();
         }
+
+        public void Dispose() => _queryDb.Dispose();
     }
 }
 

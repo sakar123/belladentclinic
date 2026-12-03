@@ -53,7 +53,7 @@ namespace ClinicApi.Tests.Unit.Prescriptions
                 prescriptions = new List<Prescription>(),
                 billing_line_item = new List<BillingLineItem>(),
                 documents = new List<Document>(),
-                Tooth = new Tooth { patient = patient, tooth_name="molar", tooth_status = new ToothStatus { teeth = new List<Tooth>() } }
+                teeth = new List<Tooth> { new() { patient = patient, tooth_number = 11, tooth_name = "molar", tooth_status = new ToothStatus() } }
             };
 
             return new Prescription
@@ -141,7 +141,7 @@ namespace ClinicApi.Tests.Unit.Prescriptions
 
             // Assert
             result.Should().BeTrue();
-            _mockPrescriptionRepo.Verify(repo => repo.Delete(prescription), Times.Once);
+            _mockPrescriptionRepo.Verify(repo => repo.DeleteAsync(prescription), Times.Once);
             _mockPrescriptionRepo.Verify(repo => repo.SaveChangesAsync(), Times.Once);
         }
     }

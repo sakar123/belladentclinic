@@ -138,7 +138,7 @@ namespace ClinicApi.Tests.Unit.Sales
 
             // Assert
             result.Should().BeTrue();
-            _mockSaleItemRepo.Verify(r => r.Delete(saleItem), Times.Once);
+            _mockSaleItemRepo.Verify(r => r.DeleteAsync(saleItem), Times.Once);
             _mockSaleItemRepo.Verify(r => r.SaveChangesAsync(), Times.Once);
         }
     }

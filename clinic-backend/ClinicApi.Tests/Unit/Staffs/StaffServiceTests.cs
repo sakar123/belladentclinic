@@ -143,8 +143,8 @@ namespace ClinicApi.Tests.Unit.StaffTests
 
             // Assert
             result.Should().BeTrue();
-            //_mockStaffRepo.Verify(r => r.Delete(staff), Times.Once);
-            _mockPersonRepo.Verify(r => r.Delete(staff.person), Times.Once);
+            //_mockStaffRepo.Verify(r => r.DeleteAsync(staff), Times.Once);
+            _mockPersonRepo.Verify(r => r.DeleteAsync(staff.person), Times.Once);
             //_mockStaffRepo.Verify(r => r.SaveChangesAsync(), Times.Once);
             _mockPersonRepo.Verify(r => r.SaveChangesAsync(), Times.Once);
         }

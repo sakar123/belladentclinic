@@ -20,6 +20,7 @@ function forbidden(file) {
   return /\.(?:md|mdx|markdown)$/.test(base)
     || /(?:^|\/)(?:docs|local-only|\.local|\.agents|\.codex|\.claude|\.ssh|\.aws|\.azure|\.kube|\.gnupg|\.terraform|\.auth|temps|uploads)\//.test(name)
     || /^e2e\/(?:artifacts|test-results|playwright-report)\//.test(name)
+    || /(?:^|\/)testresults\//.test(name) || base.endsWith('.trx')
     || /^scripts\/(?:push\.sh|[^/]*ssh[^/]*)$/.test(name)
     || /(?:^|\.)env(?:\.|$)|^\.env/.test(base)
     || (base !== 'appsettings.template.json' && /^appsettings.*\.json$/.test(base))

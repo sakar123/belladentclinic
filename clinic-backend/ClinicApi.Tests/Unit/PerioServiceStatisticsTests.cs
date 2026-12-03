@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using ClinicApi.Data;
 using ClinicApi.Data.Repositories;
 using ClinicApi.Models.Entities;
+using ClinicApi.Tests.Utilities;
 using ClinicApi.Services.Implementations;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
@@ -30,11 +31,7 @@ namespace ClinicApi.Tests.Unit
             var patRepo = new Repository<Patient>(ctx);
             var staffRepo = new Repository<Staff>(ctx);
 
-            var patient = new Patient { id = Guid.NewGuid(), person_id = Guid.NewGuid(), created_at = DateTime.UtcNow, updated_at = DateTime.UtcNow };
-            var staff = new Staff { id = Guid.NewGuid(), person_id = Guid.NewGuid(), created_at = DateTime.UtcNow, updated_at = DateTime.UtcNow };
-            ctx.Patient.Add(patient);
-            ctx.Staff.Add(staff);
-            await ctx.SaveChangesAsync();
+            var (patient, staff, _) = await TestDataSeeder.SeedBasicAppointmentDependenciesAsync(ctx);
 
             var perioStatus = new PerioStatus
             {

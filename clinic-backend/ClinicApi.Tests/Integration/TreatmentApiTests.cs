@@ -151,7 +151,7 @@ namespace ClinicApi.Tests.Integration
         }
 
         [Fact]
-        public async Task DeleteTreatment_WhenIdExists_ReturnsNoContent()
+        public async Task DeleteTreatment_WhenIdExists_PreservesCancelledRecord()
         {
             // Arrange
             await using var scope = _fixture.WebAppFactory.Services.CreateAsyncScope();
@@ -162,11 +162,17 @@ namespace ClinicApi.Tests.Integration
             var response = await _fixture.Client.DeleteAsync($"/api/Treatments/{seededTreatment.id}");
 
             // Assert
-            response.StatusCode.Should().Be(HttpStatusCode.NoContent);
+            response.StatusCode.Should().Be(HttpStatusCode.OK);
+            var cancelled = await response.Content.ReadFromJsonAsync<TreatmentDTO>(JsonSnakeCaseSerializer.SerializerOptions);
+            cancelled.Should().NotBeNull();
+            cancelled!.status.Should().Be("Cancelled");
 
-            // Verify it's actually gone
             var verifyResponse = await _fixture.Client.GetAsync($"/api/Treatments/{seededTreatment.id}");
-            verifyResponse.StatusCode.Should().Be(HttpStatusCode.NotFound);
+            verifyResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+            var saved = await verifyResponse.Content.ReadFromJsonAsync<TreatmentDTO>(JsonSnakeCaseSerializer.SerializerOptions);
+            saved.Should().NotBeNull();
+            saved!.id.Should().Be(seededTreatment.id);
+            saved.status.Should().Be("Cancelled");
         }
     }
 }

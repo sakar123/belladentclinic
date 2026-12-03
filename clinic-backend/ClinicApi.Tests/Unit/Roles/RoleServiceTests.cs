@@ -131,7 +131,7 @@ namespace ClinicApi.Tests.Unit.Roles
             // Assert
             result.Should().NotBeNull();
             result.name.Should().Be("Updated Name");
-            _mockRoleRepo.Verify(repo => repo.Update(It.Is<Role>(r => r.id == roleId && r.name == "Updated Name")), Times.Once);
+            _mockRoleRepo.Verify(repo => repo.UpdateAsync(It.Is<Role>(r => r.id == roleId && r.name == "Updated Name")), Times.Once);
             _mockRoleRepo.Verify(repo => repo.SaveChangesAsync(), Times.Once);
         }
 
@@ -147,7 +147,7 @@ namespace ClinicApi.Tests.Unit.Roles
 
             // Assert
             result.Should().BeTrue();
-            _mockRoleRepo.Verify(repo => repo.Delete(role), Times.Once);
+            _mockRoleRepo.Verify(repo => repo.DeleteAsync(role), Times.Once);
             _mockRoleRepo.Verify(repo => repo.SaveChangesAsync(), Times.Once);
         }
         

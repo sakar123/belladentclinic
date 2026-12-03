@@ -334,6 +334,7 @@ namespace ClinicApi.Services.Implementations
                 var today = DateTime.UtcNow.Date;
                 var billing = await _billingRepository.GetAll()
                     .FirstOrDefaultAsync(b => b.patient_id == treatment.patient_id && b.status == "Draft" && b.issue_date == today);
+                var existingBilling = billing != null;
                 
                 if (billing == null)
                 {
@@ -407,7 +408,8 @@ namespace ClinicApi.Services.Implementations
 
                 await _billingLineItemRepository.AddAsync(lineItem);
                 billing.total_amount += cost;
-                await _billingRepository.UpdateAsync(billing);
+                if (existingBilling)
+                    await _billingRepository.UpdateAsync(billing);
             }
 
             await _treatmentRepository.UpdateAsync(treatment);

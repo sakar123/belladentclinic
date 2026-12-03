@@ -8,6 +8,7 @@ using ClinicApi.Models.Entities;
 using ClinicApi.Services;
 using ClinicApi.Services.Implementations;
 using FluentAssertions;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Xunit;
 
@@ -26,7 +27,12 @@ namespace ClinicApi.Tests.Unit.Patients
 
             _sut = new PatientService(
                 _mockPatientRepo.Object,
-                _mockPersonRepo.Object
+                _mockPersonRepo.Object,
+                Mock.Of<IRepository<Tooth>>(),
+                Mock.Of<IRepository<ToothStatus>>(),
+                Mock.Of<IRepository<Treatment>>(),
+                Mock.Of<IRepository<Billing>>(),
+                NullLogger<PatientService>.Instance
             );
         }
 
@@ -141,7 +147,7 @@ namespace ClinicApi.Tests.Unit.Patients
         // Assert
         result.Should().BeTrue();
         // Verify that ONLY the person repository's delete method is called.
-        _mockPersonRepo.Verify(repo => repo.Delete(patient.Person), Times.Once);
+        _mockPersonRepo.Verify(repo => repo.DeleteAsync(patient.Person), Times.Once);
         _mockPersonRepo.Verify(repo => repo.SaveChangesAsync(), Times.Once);
     }
 
@@ -156,7 +162,7 @@ namespace ClinicApi.Tests.Unit.Patients
 
             // Assert
             result.Should().BeFalse();
-            _mockPersonRepo.Verify(repo => repo.Delete(It.IsAny<Person>()), Times.Never);
+            _mockPersonRepo.Verify(repo => repo.DeleteAsync(It.IsAny<Person>()), Times.Never);
         }
     }
 }
