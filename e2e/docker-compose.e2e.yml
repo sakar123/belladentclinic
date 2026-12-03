@@ -1,4 +1,35 @@
+name: clinic-suite-e2e
+
 services:
+  db:
+    build:
+      context: ../clinic-db
+      dockerfile: Dockerfile.DB
+    environment:
+      POSTGRES_DB: clinic_e2e
+      POSTGRES_HOST_AUTH_METHOD: trust
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 5433 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    volumes:
+      - e2e-data:/var/lib/postgresql/data
+
   api:
-    ports: !override
-      - "8082:8080"
+    build:
+      context: ../clinic-backend
+      dockerfile: ClinicApi/Dockerfile.API
+    ports:
+      - "127.0.0.1:${E2E_API_PORT:-8082}:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: E2E
+      ConnectionStrings__clinicDbConnection: Host=db;Port=5433;Database=clinic_e2e;Username=clinic_backend_user
+      Cors__AllowedOrigins__0: ${E2E_LANDING_URL:-http://localhost:3001}
+      Cors__AllowedOrigins__1: ${E2E_PORTAL_URL:-http://localhost:3000}
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  e2e-data:

@@ -45,9 +45,15 @@ try
         .ReadFrom.Services(services)
         .Enrich.FromLogContext());
 
-    // Ensure environment-specific settings are loaded if present, plus optional local overlay
-    builder.Configuration.AddJsonFile($"appsettings.{builder.Environment.EnvironmentName}.json", optional: false, reloadOnChange: true);
-    builder.Configuration.AddJsonFile("appsettings.local.json", optional: true, reloadOnChange: true);
+    var isEndToEnd = builder.Environment.IsEnvironment("E2E");
+    var localSettingsOptional = builder.Environment.IsDevelopment()
+        || builder.Environment.IsEnvironment("Docker")
+        || isEndToEnd;
+    builder.Configuration.AddJsonFile($"appsettings.{builder.Environment.EnvironmentName}.json", optional: localSettingsOptional, reloadOnChange: true);
+    if (!isEndToEnd)
+    {
+        builder.Configuration.AddJsonFile("appsettings.local.json", optional: true, reloadOnChange: true);
+    }
 
     // Log the runtime environment and configured EnvironmentName
     var runtimeEnv = builder.Environment.EnvironmentName;
@@ -166,7 +172,10 @@ try
     builder.Services.AddScoped<IAudienceResolver, AudienceResolver>();
     builder.Services.AddScoped<INotificationOrchestrator, NotificationOrchestrator>();
     builder.Services.AddScoped<ICampaignManager, CampaignManager>();
-    builder.Services.AddHostedService<NotificationSenderWorker>();
+    if (!isEndToEnd)
+    {
+        builder.Services.AddHostedService<NotificationSenderWorker>();
+    }
     builder.Services.AddScoped(typeof(ILookupService<,>), typeof(LookupService<,>));
     builder.Services.AddScoped<ILookupService<AppointmentStatus, CreateAppointmentStatusDto>, LookupService<AppointmentStatus, CreateAppointmentStatusDto>>();
     builder.Services.AddScoped<ILookupService<DocumentType, CreateDocumentTypeDto>, LookupService<DocumentType, CreateDocumentTypeDto>>();
@@ -241,17 +250,27 @@ try
     app.UseAuthorization();
 
     app.MapControllers();
+    if (isEndToEnd)
+    {
+        app.MapGet("/health/e2e", async (DentalClinicContext db, CancellationToken cancellationToken) =>
+            await db.Database.CanConnectAsync(cancellationToken)
+                ? Results.Ok(new { environment = "e2e" })
+                : Results.StatusCode(503))
+            .AllowAnonymous();
+    }
 
     app.Run();
 }
 catch (Exception ex)
 {
     Log.Fatal(ex, "Host terminated unexpectedly");
+    return 1;
 }
 finally
 {
     Log.CloseAndFlush();
 }
 
+return 0;
 
 public partial class Program { }
