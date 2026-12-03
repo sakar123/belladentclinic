@@ -19,8 +19,8 @@ apexo-flutter/
 qdento/
 
 # Agent/Codex local planning and scratch artifacts
-AGENTS.md
 **/AGENTS.md
+!/AGENTS.md
 docs/
 .agents/
 .codex/
