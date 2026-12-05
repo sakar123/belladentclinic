@@ -1,6 +1,5 @@
 'use client';
 
-import { motion } from 'framer-motion';
 import Image from 'next/image';
 import { Phone, ArrowRight } from 'lucide-react';
 import { translations } from '../lib/translations.js';
@@ -10,17 +9,14 @@ import BellaDentGPTButton from './BellaDentGPTButton';
 import InstagramButton from './InstagramButton';
 
 export default function Hero() {
-  const { language, toggleLanguage } = useLanguage();
+  const { language } = useLanguage();
   const t = translations[language];
   return (
     <section className="relative w-full overflow-hidden bg-gradient-to-r from-primary/5 via-background to-primary/10">
     
       <div className="container mx-auto flex min-h-screen flex-col items-center justify-center px-6 pb-20 md:flex-row md:py-24 lg:gap-x-12">
         {/* Text content container */}
-        <motion.div
-          initial={{ opacity: 0, x: -30 }}
-          animate={{ opacity: 1, x: 0 }}
-          transition={{ duration: 0.8, ease: 'easeOut' }}
+        <div
           className="w-full max-w-2xl text-center md:w-1/2 md:text-left"
         >
           {/* Sub-headline for the dentist's name and title */}
@@ -59,13 +55,10 @@ export default function Hero() {
               {t.PHONE_NUMBER}
             </a>
           </div>
-        </motion.div>
+        </div>
 
         {/* Image container with subtle animation */}
-        <motion.div
-          initial={{ opacity: 0, scale: 0.9 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ duration: 0.8, delay: 0.2, ease: 'easeOut' }}
+        <div
           className="mt-12 w-full max-w-sm md:mt-0 md:w-1/2 lg:max-w-md aspect-square overflow-hidden"
         >
           <Image
@@ -76,7 +69,7 @@ export default function Hero() {
             className="rounded-full object-cover shadow-xl" 
             priority 
           />
-        </motion.div>
+        </div>
       </div>
       <InstagramButton />
       <BellaDentGPTButton />

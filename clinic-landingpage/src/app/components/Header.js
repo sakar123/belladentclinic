@@ -1,6 +1,5 @@
 'use client';
 
-import { useState } from 'react';
 import { Menu, X } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { translations } from '../lib/translations';
@@ -14,7 +13,6 @@ const navigationLinks = [
 ];
 
 export default function Header() {
-  const [isOpen, setIsOpen] = useState(false);
   const { language, toggleLanguage, isInteractive } = useLanguage();
   const t = translations[language];
 
@@ -47,33 +45,28 @@ export default function Header() {
           <a href="/book-appointment/" className="hidden md:inline-block bg-primary text-primary-foreground px-6 py-2 rounded-lg font-semibold hover:bg-primary/90 transition-colors">
             {t.bookNow}
           </a>
-          <button
-            className="inline-flex min-h-11 min-w-11 items-center justify-center md:hidden"
-            onClick={() => setIsOpen(!isOpen)}
-            aria-label="Toggle menu"
-            aria-expanded={isOpen}
-            disabled={!isInteractive}
-          >
-            {isOpen ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
-          </button>
+          <details className="group md:hidden">
+            <summary
+              aria-label={language === 'en' ? 'Toggle menu' : 'मेनु खोल्नुहोस्'}
+              className="flex min-h-11 min-w-11 cursor-pointer list-none items-center justify-center rounded-md [&::-webkit-details-marker]:hidden"
+            >
+              <Menu aria-hidden="true" className="h-6 w-6 group-open:hidden" />
+              <X aria-hidden="true" className="hidden h-6 w-6 group-open:block" />
+            </summary>
+            <nav className="absolute inset-x-0 top-full flex max-h-[calc(100dvh-5rem)] flex-col items-stretch overflow-auto border-b bg-background px-6 py-3 shadow-md">
+              {navigationLinks.map(({ href, key }) => (
+                <a key={href} href={href} className="flex min-h-11 items-center px-3 font-medium hover:text-primary">
+                  {t[key]}
+                </a>
+              ))}
+              <a href="/book-appointment/" className="mt-2 flex min-h-11 items-center justify-center rounded-lg bg-primary px-4 py-2 font-semibold text-primary-foreground">
+                {t.bookNow}
+              </a>
+            </nav>
+          </details>
         </div>
       </div>
 
-      {/* Mobile Navigation */}
-      {isOpen && (
-        <div className="md:hidden bg-background/95 backdrop-blur-md">
-          <nav className="flex flex-col items-center space-y-4 py-6">
-            {navigationLinks.map(({ href, key }) => (
-              <a key={href} href={href} className="text-lg font-medium text-foreground hover:text-primary transition-colors" onClick={() => setIsOpen(false)}>
-                {t[key]}
-              </a>
-            ))}
-            <a href="/book-appointment/" className="bg-primary text-primary-foreground px-6 py-2 rounded-lg font-semibold hover:bg-primary/90 transition-colors">
-              {t.bookNow}
-            </a>
-          </nav>
-        </div>
-      )}
     </header>
   );
 }

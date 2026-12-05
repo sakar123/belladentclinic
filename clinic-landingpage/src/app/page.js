@@ -1,15 +1,20 @@
 import Hero from './components/Hero';
 import Stats from './components/Stats';
 import ServicesPreview from './components/ServicesPreview';
-import Testimonials from './components/Testimonials';
+import ReviewInvite from './components/ReviewInvite';
+
+export const metadata = {
+  title: 'BellaDent Dental Clinic | Lalitpur, Nepal',
+  description: 'Find services, directions, and appointment requests for BellaDent Dental Clinic in Lalitpur.',
+};
 
 export default function HomePage() {
   return (
-    <main>
+    <>
       <Hero />
       <Stats />
       <ServicesPreview />
-      <Testimonials />
-    </main>
+      <ReviewInvite />
+    </>
   );
 }

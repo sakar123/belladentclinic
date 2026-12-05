@@ -72,7 +72,3 @@ export const bookAppointment = (data) => {
         body: JSON.stringify(data),
     });
 };
-
-export const getReviews = () => {
-    return apiFetch('/api/landingpage/reviews');
-};

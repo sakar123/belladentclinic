@@ -18,7 +18,7 @@ function HeroSection({ t }) {
   return (
     <section className="border-b border-sky-100 bg-gradient-to-b from-sky-50 to-white">
       <motion.div 
-        initial="initial" 
+        initial={false}
         animate="animate" 
         variants={{ animate: { transition: { staggerChildren: 0.15 } } }} 
         className="mx-auto flex max-w-5xl flex-col items-center px-6 py-20 text-center sm:py-28"
@@ -60,7 +60,7 @@ function ApproachSection({ t }) {
   return (
     <section className="bg-white py-24 sm:py-32">
       <motion.div 
-        initial="initial" 
+        initial={false}
         whileInView="animate" 
         viewport={{ once: true, amount: 0.3 }} 
         variants={{ animate: { transition: { staggerChildren: 0.2 } } }} 
@@ -121,7 +121,7 @@ function GuidesSection({ t }) {
   return (
     <section className="bg-gray-950 py-24 sm:py-32">
       <div className="container mx-auto max-w-7xl px-6">
-        <motion.div initial="initial" whileInView="animate" viewport={{ once: true }}>
+        <motion.div initial={false} whileInView="animate" viewport={{ once: true }}>
           <motion.h2 
             variants={FADE_UP} 
             className="text-center text-3xl font-bold leading-tight tracking-tight text-white sm:text-4xl lg:text-5xl"
@@ -131,7 +131,7 @@ function GuidesSection({ t }) {
         </motion.div>
 
         <motion.div 
-          initial="initial" 
+          initial={false}
           whileInView="animate" 
           viewport={{ once: true, amount: 0.2 }} 
           variants={{ animate: { transition: { staggerChildren: 0.2 } } }} 
@@ -164,7 +164,7 @@ function DoctorSection({ t }) {
     <section className="bg-white py-24 sm:py-32">
       <div className="mx-auto max-w-3xl px-6">
         <motion.article
-          initial="initial"
+          initial={false}
           whileInView="animate"
           viewport={{ once: true, amount: 0.3 }}
           variants={FADE_UP}
@@ -233,7 +233,7 @@ function WhyChooseSection({ t }) {
   return (
     <section className="bg-gray-50 py-24 sm:py-32">
       <div className="container mx-auto max-w-7xl px-6">
-        <motion.div initial="initial" whileInView="animate" viewport={{ once: true }}>
+        <motion.div initial={false} whileInView="animate" viewport={{ once: true }}>
           <motion.h2
             variants={FADE_UP}
             className="text-center text-3xl font-bold leading-tight tracking-tight text-black sm:text-4xl lg:text-5xl"
@@ -243,7 +243,7 @@ function WhyChooseSection({ t }) {
         </motion.div>
 
         <motion.div
-          initial="initial"
+          initial={false}
           whileInView="animate"
           viewport={{ once: true, amount: 0.2 }}
           variants={{ animate: { transition: { staggerChildren: 0.15 } } }}
@@ -277,7 +277,7 @@ function FinalCtaSection({ t }) {
   return (
     <section className="bg-gray-950 py-24 text-center sm:py-32">
       <motion.div
-        initial="initial"
+        initial={false}
         whileInView="animate"
         viewport={{ once: true }}
         variants={{ animate: { transition: { staggerChildren: 0.2 } } }}

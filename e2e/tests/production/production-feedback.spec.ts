@@ -80,6 +80,14 @@ test.describe('Production feedback loop', () => {
     page.on('response', (response) => {
       if (response.status() >= 400) recordError(`HTTP ${response.status()} ${response.request().resourceType()}`);
     });
+    page.on('requestfailed', (request) => {
+      const url = new URL(request.url());
+      if (url.origin === new URL(landingUrl).origin &&
+          ['script', 'stylesheet', 'document'].includes(request.resourceType()) &&
+          request.failure()?.errorText !== 'net::ERR_ABORTED') {
+        recordError(`failed ${request.resourceType()} request`);
+      }
+    });
 
     for (const route of landingRoutes) {
       for (const viewport of [
