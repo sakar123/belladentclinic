@@ -56,14 +56,13 @@ jobs:
           if [[ "${NEXT_PUBLIC_API_BASE_URL}" =~ ^https://api ]]; then
             echo "NEXT_PUBLIC_API_BASE_URL looks like https://api..."
           else
-            echo "NEXT_PUBLIC_API_BASE_URL format looks wrong: ${NEXT_PUBLIC_API_BASE_URL}" >&2
+            echo "NEXT_PUBLIC_API_BASE_URL must begin with https://api" >&2
             exit 1
           fi
 
       - name: Build
         env:
           NEXT_PUBLIC_API_BASE_URL: ${{ secrets.NEXT_PUBLIC_API_BASE_URL }}
-          NEXT_PUBLIC_API_KEY: ${{ secrets.NEXT_PUBLIC_API_KEY }}
         run: npm run build
         working-directory: clinic-landingpage
 
@@ -81,4 +80,14 @@ jobs:
         run: aws s3 sync ./clinic-landingpage/out s3://${{ env.S3_BUCKET }} --delete
 
       - name: Invalidate CloudFront cache
-        run: aws cloudfront create-invalidation --distribution-id ${{ env.CF_DIST_ID }} --paths "/*"
+        run: |
+          set -euo pipefail
+          invalidation="$(aws cloudfront create-invalidation --distribution-id "$CF_DIST_ID" --paths "/*" --query 'Invalidation.Id' --output text)"
+          aws cloudfront wait invalidation-completed --distribution-id "$CF_DIST_ID" --id "$invalidation"
+
+  observe-production:
+    needs: build-and-deploy
+    uses: ./.github/workflows/production-feedback-loop.yml
+    permissions:
+      contents: read
+      issues: write

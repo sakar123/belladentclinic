@@ -111,8 +111,10 @@ export default defineConfig({
       use: {
         ...devices['Desktop Chrome'],
         baseURL: process.env.E2E_PRODUCTION_LANDING_URL ?? 'https://belladentclinic.com',
-        trace: 'retain-on-failure',
-        video: 'retain-on-failure',
+        serviceWorkers: 'block',
+        trace: 'off',
+        screenshot: 'off',
+        video: 'off',
       },
     },
   ],

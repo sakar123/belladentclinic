@@ -296,3 +296,10 @@ jobs:
             --instance-id "${INSTANCE_ID}" \
             --query '{Status:Status,ResponseCode:ResponseCode,Stdout:StandardOutputContent,Stderr:StandardErrorContent}' \
             --output json
+
+  observe-production:
+    needs: build-and-deploy
+    uses: ./.github/workflows/production-feedback-loop.yml
+    permissions:
+      contents: read
+      issues: write

@@ -1,239 +1,136 @@
-'use client'
+'use client';
 
-import { useState, useMemo, useEffect } from 'react'
-import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
-import { Button } from '@/components/ui/button'
-import { toast } from 'sonner'
-import { useLanguage } from '../context/LanguageContext'
-import { translations } from '../lib/translations'
-import ReCAPTCHA from "react-google-recaptcha";
-import { getAppointments, bookAppointment } from '@/lib/api';
+import { useState } from 'react';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { Button } from '@/components/ui/button';
+import { useLanguage } from '../context/LanguageContext';
+import { translations } from '../lib/translations';
+import ReCAPTCHA from 'react-google-recaptcha';
+import { bookAppointment } from '@/lib/api';
 
-// Helper function to generate time slots
-const generateTimeSlots = () => {
-  const slots = [];
-  const startHour = 7; // 7 AM
-  const endHour = 20; // 8 PM (20:00)
-
-  for (let h = startHour; h <= endHour; h++) {
-    for (let m = 0; m < 60; m += 30) {
-      if (h === endHour && m > 0) continue; // Do not include 8:30 PM
-      const hour = String(h).padStart(2, '0');
-      const minute = String(m).padStart(2, '0');
-      slots.push(`${hour}:${minute}`);
-    }
-  }
-  return slots;
+const initialForm = {
+  fullName: '', email: '', phone: '', gender: '', date: '', time: '', message: '', botField: '',
 };
+const captchaEnabled = process.env.NEXT_PUBLIC_FEATURE_ENABLE_RECAPTCHA === 'true';
+const preferredTimes = Array.from({ length: 27 }, (_, index) => {
+  const hour = String(7 + Math.floor(index / 2)).padStart(2, '0');
+  return `${hour}:${index % 2 === 0 ? '00' : '30'}`;
+});
+const dayFormat = new Intl.DateTimeFormat('en', {
+  year: 'numeric', month: '2-digit', day: '2-digit',
+});
+const selectClass = 'w-full min-h-10 rounded-md border border-input bg-white px-3 py-2 text-base font-normal text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+
+function today() {
+  const parts = dayFormat.formatToParts(new Date());
+  const date = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+  return `${date.year}-${date.month}-${date.day}`;
+}
 
 export default function BookAppointmentPage() {
-  const { language } = useLanguage()
-  const t = translations[language]
+  const { language, isInteractive } = useLanguage();
+  const t = translations[language];
+  const [form, setForm] = useState(initialForm);
   const [captchaValue, setCaptchaValue] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+  const [submissionError, setSubmissionError] = useState(null);
 
-  const [appointments, setAppointments] = useState([])
-  const [form, setForm] = useState({
-    fullName: '',
-    email: '',
-    phone: '',
-    gender: '',
-    date: '',
-    time: '',
-    message: '',
-    botField: '',
-  })
-
-  useEffect(() => {
-    const fetchAppointments = async () => {
-      try {
-        const data = await getAppointments();
-        setAppointments(data);
-      } catch (error) {
-        toast.error(error.message);
-      }
-    };
-
-    fetchAppointments();
-  }, []);
-
-  const availableTimeSlots = useMemo(() => {
-    const allSlots = generateTimeSlots();
-    if (!form.date) return allSlots;
-
-    const bookedSlots = appointments
-      .filter(appointment => appointment.date === form.date)
-      .map(appointment => appointment.time);
-
-    return allSlots.filter(slot => !bookedSlots.includes(slot));
-  }, [form.date, appointments]);
-
-  const [loading, setLoading] = useState(false)
-  const [errors, setErrors] = useState({})
-
-  const validate = () => {
-    const newErrors = {}
-    if (!form.fullName) newErrors.fullName = 'Full name is required.'
-    if (!form.email) {
-      newErrors.email = 'Email is required.'
-    } else if (!/\S+@\S+\.\S+/.test(form.email)) {
-      newErrors.email = 'Email is invalid.'
-    }
-    if (!form.phone) newErrors.phone = 'Phone number is required.'
-    if (!form.date) {
-      newErrors.date = 'Date is required.'
-    } else {
-      const selectedDate = new Date(form.date);
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      if (selectedDate < today) {
-        newErrors.date = 'Date must be in the future.'
-      }
-    }
-    if (!form.time) newErrors.time = 'Time is required.'
-
-    setErrors(newErrors)
-    return Object.keys(newErrors).length === 0
+  function handleChange(event) {
+    const { name, value } = event.target;
+    if (name === 'phone' && !/^[0-9+]*$/.test(value)) return;
+    setForm((previous) => ({ ...previous, [name]: value }));
   }
 
-  const handleChange = (e) => {
-    const { name, value } = e.target;
-    if (name === 'phone') {
-      const regex = /^[0-9+]*$/;
-      if (!regex.test(value)) {
-        return;
-      }
+  async function handleSubmit(event) {
+    event.preventDefault();
+    if (form.botField || loading || submitted) return;
+
+    const fullName = form.fullName.trim();
+    if (!fullName || form.date < today()) {
+      setSubmissionError('bookingCheckFields');
+      return;
     }
-    setForm({ ...form, [name]: value })
-  }
-
-  const handleSubmit = async (e) => {
-    e.preventDefault()
-    if (form.botField) return // spam bot
-
-    if (!validate()) {
-      for (const error of Object.values(errors)) {
-        toast.error(error)
-      }
-      return
-    }
-
-    if (process.env.NEXT_PUBLIC_FEATURE_ENABLE_RECAPTCHA === 'true' && !captchaValue) {
-      toast.error("Please complete the CAPTCHA.");
+    if (captchaEnabled && !captchaValue) {
+      setSubmissionError('bookingCompleteCaptcha');
       return;
     }
 
     setLoading(true);
+    setSubmissionError(null);
     try {
-      await bookAppointment(form);
-      toast.success(t.toastSuccess);
-      setForm({
-        fullName: '',
-        email: '',
-        phone: '',
-        gender: '',
-        date: '',
-        time: '',
-        message: '',
-        botField: '',
-      });
-      if (process.env.NEXT_PUBLIC_FEATURE_ENABLE_RECAPTCHA === 'true') {
-        setCaptchaValue(null);
-      }
-    } catch (error) {
-      toast.error(t.toastError);
+      await bookAppointment({ ...form, fullName });
+      setSubmitted(true);
+    } catch {
+      setSubmissionError('bookingRequestFailed');
     } finally {
       setLoading(false);
     }
   }
 
   return (
-    <section className="realtive max-w-2xl mx-auto px-4 py-20 mt-40">
-      <h1 className="text-4xl font-bold mb-6">{t.bookNow}</h1>
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <input
-          type="text"
-          name="botField"
-          className="hidden"
-          onChange={handleChange}
-          value={form.botField}
-          tabIndex="-1"
-          autoComplete="off"
-        />
-        <Input
-          type="text"
-          name="fullName"
-          placeholder={t.formFullNameLabel}
-          required
-          value={form.fullName}
-          onChange={handleChange}
-        />
-        <Input
-          type="email"
-          name="email"
-          placeholder={t.formEmailLabel }
-          required
-          value={form.email}
-          onChange={handleChange}
-        />
-        <Input
-          type="tel"
-          name="phone"
-          placeholder={t.phonePlaceholder}
-          required
-          value={form.phone}
-          onChange={handleChange}
-        />
-        <select
-          name="gender"
-          required
-          value={form.gender}
-          onChange={handleChange}
-          className="block w-full rounded-lg border border-gray-300 bg-white px-4 py-2 text-base text-gray-700 placeholder-gray-400 shadow-sm focus:border-transparent focus:outline-none focus:ring-2 focus:ring-sky-600"
-        >
-          <option value="" disabled>Select Gender</option>
-          <option value="Male">Male</option>
-          <option value="Female">Female</option>
-          <option value="Other">Other</option>
-          <option value="Prefer not to say">Prefer not to say</option>
-        </select>
-        <div className="flex gap-4">
-          <Input
-            type="date"
-            name="date"
-            required
-            value={form.date}
-            onChange={handleChange}
-          />
-          <select
-            name="time"
-            required
-            value={form.time}
-            onChange={handleChange}
-            className="block w-full rounded-lg border border-gray-300 bg-white px-4 py-2 text-base text-gray-700 placeholder-gray-400 shadow-sm focus:border-transparent focus:outline-none focus:ring-2 focus:ring-sky-600"
-          >
-            <option value="" disabled>Select Time</option>
-            {availableTimeSlots.map(slot => (
-              <option key={slot} value={slot}>{slot}</option>
-            ))}
-          </select>
-        </div>
-        <Textarea
-          name="message"
-          placeholder={t.optionalMessage}
-          value={form.message}
-          onChange={handleChange}
-        />
-        {process.env.NEXT_PUBLIC_FEATURE_ENABLE_RECAPTCHA === 'true' && (
-          <ReCAPTCHA
-            sitekey={process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY}
-            onChange={(value) => setCaptchaValue(value)}
-          />
-        )}
-        <Button type="submit" disabled={loading}>
-          {loading ? t.formSending : t.bookAppointment}
-        </Button>
-      </form>
+    <section className="mx-auto max-w-2xl px-4 py-12 sm:px-6 sm:py-20">
+      <h1 className="mb-4 text-4xl font-bold tracking-tight">{t.bookingRequestHeading}</h1>
+      <p className="mb-8 text-slate-700">{t.bookingRequestHint}</p>
+      <p role="status" className={submitted ? 'rounded-xl border border-emerald-200 bg-emerald-50 p-5 text-emerald-950' : 'sr-only'}>
+        {submitted && t.bookingRequestReceived}
+      </p>
+      {!submitted && (
+        <form method="post" onSubmit={handleSubmit}>
+          <fieldset disabled={!isInteractive || loading} className="min-w-0 space-y-5">
+            <input name="botField" hidden onChange={handleChange} value={form.botField} tabIndex={-1} autoComplete="off" />
+            <label className="block space-y-2 font-medium">
+              <span>{t.formFullNameLabel}</span>
+              <Input name="fullName" autoComplete="name" required value={form.fullName} onChange={handleChange} />
+            </label>
+            <div className="grid gap-5 sm:grid-cols-2">
+              <label className="block space-y-2 font-medium">
+                <span>{t.formEmailLabel}</span>
+                <Input type="email" name="email" autoComplete="email" required value={form.email} onChange={handleChange} />
+              </label>
+              <label className="block space-y-2 font-medium">
+                <span>{t.phonePlaceholder}</span>
+                <Input type="tel" name="phone" autoComplete="tel" required value={form.phone} onChange={handleChange} />
+              </label>
+            </div>
+            <label className="block space-y-2 font-medium">
+              <span>{t.bookingGenderLabel}</span>
+              <select name="gender" required value={form.gender} onChange={handleChange} className={selectClass}>
+                <option value="" disabled>{t.bookingChooseGender}</option>
+                <option value="Male">{t.bookingMale}</option>
+                <option value="Female">{t.bookingFemale}</option>
+                <option value="Other">{t.bookingOther}</option>
+                <option value="Prefer not to say">{t.bookingPreferNotToSay}</option>
+              </select>
+            </label>
+            <div className="grid gap-5 sm:grid-cols-2">
+              <label className="block space-y-2 font-medium">
+                <span>{t.bookingDateLabel}</span>
+                <Input type="date" name="date" required min={isInteractive ? today() : undefined} value={form.date} onChange={handleChange} />
+              </label>
+              <label className="block space-y-2 font-medium">
+                <span>{t.bookingTimeLabel}</span>
+                <select name="time" required value={form.time} onChange={handleChange} className={selectClass}>
+                  <option value="" disabled>{t.bookingChooseTime}</option>
+                  {preferredTimes.map((time) => <option key={time} value={time}>{time}</option>)}
+                </select>
+              </label>
+            </div>
+            <label className="block space-y-2 font-medium">
+              <span>{t.bookingMessageLabel}</span>
+              <Textarea name="message" value={form.message} onChange={handleChange} />
+            </label>
+            {captchaEnabled && (
+              <ReCAPTCHA sitekey={process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY} onChange={setCaptchaValue} />
+            )}
+            {submissionError && <p role="alert" className="text-sm text-red-800">{t[submissionError]}</p>}
+            <Button type="submit" size="lg" className="w-full sm:w-auto">
+              {loading ? t.formSending : t.bookingRequestAction}
+            </Button>
+          </fieldset>
+        </form>
+      )}
     </section>
-  )
+  );
 }

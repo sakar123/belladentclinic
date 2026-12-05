@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { Send, Phone, Mail, MapPin, MessageCircle, Facebook, Instagram } from 'lucide-react';
 import { Card, CardContent, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
@@ -65,7 +66,7 @@ export default function ContactPage() {
   );
 
   return (
-    <main className="container mx-auto px-4 py-8 md:py-12 mt-2">
+    <div className="container mx-auto px-4 py-8 md:py-12 mt-2">
       <section className="text-center mb-12">
         <h1 className="text-4xl md:text-5xl font-bold text-primary tracking-tight">{t.contactHeadline}</h1>
         <p className="mt-4 max-w-2xl mx-auto text-lg text-muted-foreground">{t.contactSubtext}</p>
@@ -94,17 +95,9 @@ export default function ContactPage() {
                 {t.contactLocationTitle}
               </CardTitle>
               <p className="text-lg text-muted-foreground">{t.addressValue}</p>
-              <div className="w-full h-64 rounded-md overflow-hidden shadow">
-                <iframe
-                  src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3532.2608753986185!2d85.31643711453802!3d27.70695673242951!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x39eb1976997b68e3%3A0x6f1a0c42f4e9a97e!2sPatan%20City%20Dental%20Clinic!5e0!3m2!1sen!2snp!4v1688986707764!5m2!1sen!2snp"
-                  width="100%"
-                  height="100%"
-                  style={{ border: 0 }}
-                  allowFullScreen=""
-                  loading="lazy"
-                  referrerPolicy="no-referrer-when-downgrade"
-                />
-              </div>
+              <Button asChild variant="outline">
+                <Link href="/get-directions/">{t.navGetDirections}</Link>
+              </Button>
             </CardContent>
           </Card>
         </div>
@@ -144,6 +137,6 @@ export default function ContactPage() {
           </Card>
         </form>
       </div>
-    </main>
+    </div>
   );
 }

@@ -13,7 +13,7 @@
     "test:api": "E2E_START_APPS=false playwright test --project=api",
     "test:landing": "E2E_START_PORTAL=false playwright test --project=landing-chromium",
     "test:portal": "E2E_START_LANDING=false playwright test --project=portal-chromium",
-    "test:production": "E2E_START_APPS=false playwright test --project=production-chromium",
+    "test:production": "E2E_START_APPS=false playwright test --project=production-chromium --reporter=list",
     "test:writes": "E2E_ALLOW_WRITES=true playwright test --grep @write --project=landing-chromium --project=portal-chromium",
     "test:ui": "playwright test --ui",
     "test:debug": "PWDEBUG=1 playwright test --project=portal-chromium",

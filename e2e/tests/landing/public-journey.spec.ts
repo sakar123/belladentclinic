@@ -3,25 +3,63 @@ import { LandingBookingPage } from '../../pages/landing-booking.page';
 import { localApiBaseUrl } from '../../fixtures/targets';
 
 test.describe('Landing site @smoke', () => {
+  test('About and Contact lead to booking and clinic directions on mobile', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const brokenAssets: number[] = [];
+    page.on('response', (response) => {
+      if (['image', 'media'].includes(response.request().resourceType()) && response.status() >= 400) {
+        brokenAssets.push(response.status());
+      }
+    });
+
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Toggle menu' }).click();
+    await page.getByRole('navigation').getByRole('link', { name: 'About Us' }).click();
+    await expect(page).toHaveTitle(/About BellaDent/);
+    await expect(page.getByRole('main')).toHaveCount(1);
+    await page.getByRole('link', { name: 'Book a dental consultation at BellaDent' }).click();
+    await expect(page.getByRole('heading', { name: 'Request an appointment' })).toBeVisible();
+    expect(brokenAssets).toEqual([]);
+
+    await page.goto('/contact/');
+    await expect(page.getByRole('main').getByRole('link', { name: 'Get Directions' })).toHaveAttribute('href', '/get-directions/');
+  });
+
   test('visitor can reach the booking journey', async ({ page }) => {
     await page.goto('/');
     await expect(page.locator('body')).toContainText(/BellaDent/i);
     await page.locator('a[href="/book-appointment/"]').first().click();
     await expect(page).toHaveURL(/\/book-appointment\/?$/);
-    await expect(page.getByRole('heading', { name: /book an appointment/i })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Request an appointment' })).toBeVisible();
   });
 
-  test('booking form exposes the required patient and visit fields', async ({ page }) => {
+  test('booking form labels its preferred time and uses public endpoints', async ({ page }) => {
+    const staffRequests: string[] = [];
+    page.on('request', (request) => {
+      if (/\/api\/appointment(?:\/|$)/i.test(new URL(request.url()).pathname)) {
+        staffRequests.push(request.method());
+      }
+    });
+
     const booking = new LandingBookingPage(page);
     await booking.open();
 
-    await expect(page.locator('input[name="fullName"]')).toHaveAttribute('required', '');
-    await expect(page.locator('input[name="email"]')).toHaveAttribute('type', 'email');
-    await expect(page.locator('input[name="phone"]')).toHaveAttribute('required', '');
-    await expect(page.locator('select[name="gender"]')).toBeVisible();
-    await expect(page.locator('input[name="date"]')).toHaveAttribute('type', 'date');
-    await expect(page.locator('select[name="time"]')).toBeVisible();
+    await expect(page.getByLabel('Full name', { exact: false })).toHaveAttribute('required', '');
+    await expect(page.getByLabel('Email address', { exact: false })).toHaveAttribute('type', 'email');
+    await expect(page.getByLabel('Phone number', { exact: false })).toHaveAttribute('required', '');
+    await expect(page.getByRole('combobox', { name: 'Gender' })).toBeVisible();
+    await expect(page.getByLabel('Preferred date')).toHaveAttribute('type', 'date');
+    await expect(page.getByRole('combobox', { name: 'Preferred time' })).toBeVisible();
     await expect(booking.submitButton()).toBeEnabled();
+    await expect(page.getByText('Reception will contact you to confirm.', { exact: false })).toBeVisible();
+    expect(staffRequests, 'Opening the public booking form must avoid the staff appointments API').toEqual([]);
+
+    await page.getByRole('button', { name: 'Switch to Nepali' }).click();
+    await expect(page.getByRole('heading', { name: 'अपोइन्टमेन्टका लागि अनुरोध गर्नुहोस्' })).toBeVisible();
+    await expect(page.getByRole('combobox', { name: 'रोजेको समय' })).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'अपोइन्टमेन्टका लागि अनुरोध गर्नुहोस्' })).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'ne');
   });
 
   test('visitor can submit a real appointment request @write', async ({ page, request }) => {
@@ -58,6 +96,7 @@ test.describe('Landing site @smoke', () => {
     await booking.submitButton().click();
     const bookingResponse = await appointmentResponse;
     expect(bookingResponse.status()).toBe(201);
+    await expect(page.getByRole('status').filter({ hasText: 'We received your request.' })).toBeVisible();
     const { appointmentId } = await bookingResponse.json();
     expect(appointmentId).toMatch(/^[a-f0-9-]{36}$/i);
     const staffAppointment = await request.get(apiUrl + '/Appointment/' + appointmentId);
