@@ -2,7 +2,7 @@
 
 import Image from 'next/image';
 import { Phone, ArrowRight } from 'lucide-react';
-import { translations } from '../lib/translations.js';
+import { clinicPhoneHref, translations } from '../lib/translations.js';
 import { useLanguage } from '../context/LanguageContext';
 import WhatsAppButton from './WhatsAppButton';
 import BellaDentGPTButton from './BellaDentGPTButton';
@@ -51,7 +51,7 @@ export default function Hero() {
           {/* Phone number for accessibility and direct contact */}
           <div className="mt-8 flex items-center justify-center gap-x-3 md:justify-start">
             <Phone className="h-5 w-5 text-muted-foreground" />
-            <a href={`tel:${t.PHONE_NUMBER}`} className="font-semibold text-foreground hover:text-primary text-2xl">
+            <a href={clinicPhoneHref} className="font-semibold text-foreground hover:text-primary text-2xl">
               {t.PHONE_NUMBER}
             </a>
           </div>

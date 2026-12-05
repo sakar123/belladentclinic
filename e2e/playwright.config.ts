@@ -8,6 +8,13 @@ dotenv.config({ path: path.resolve(__dirname, '.env'), quiet: true });
 
 const portalUrl = process.env.E2E_PORTAL_URL ?? 'http://localhost:3000';
 const landingUrl = process.env.E2E_LANDING_URL ?? 'http://localhost:3001';
+const productionLanding = {
+  baseURL: process.env.E2E_PRODUCTION_LANDING_URL ?? 'https://belladentclinic.com',
+  serviceWorkers: 'block',
+  trace: 'off',
+  screenshot: 'off',
+  video: 'off',
+} as const;
 const apiUrl = localApiBaseUrl();
 const artifactDir = process.env.E2E_ARTIFACT_DIR ?? 'artifacts';
 const landingPort = new URL(landingUrl).port || '3001';
@@ -86,6 +93,11 @@ export default defineConfig({
       use: { ...devices['Desktop Chrome'], baseURL: landingUrl },
     },
     {
+      name: 'landing-webkit',
+      testMatch: /tests\/public\/.*\.spec\.ts/,
+      use: { ...devices['iPhone 13'], baseURL: landingUrl },
+    },
+    {
       name: 'portal-chromium',
       testMatch: /tests\/portal\/.*\.spec\.ts/,
       use: {
@@ -108,14 +120,12 @@ export default defineConfig({
     {
       name: 'production-chromium',
       testMatch: [/tests\/production\/.*\.spec\.ts/, /tests\/public\/.*\.spec\.ts/],
-      use: {
-        ...devices['Desktop Chrome'],
-        baseURL: process.env.E2E_PRODUCTION_LANDING_URL ?? 'https://belladentclinic.com',
-        serviceWorkers: 'block',
-        trace: 'off',
-        screenshot: 'off',
-        video: 'off',
-      },
+      use: { ...devices['Desktop Chrome'], ...productionLanding },
+    },
+    {
+      name: 'production-webkit',
+      testMatch: /tests\/public\/.*\.spec\.ts/,
+      use: { ...devices['iPhone 13'], ...productionLanding },
     },
   ],
 });

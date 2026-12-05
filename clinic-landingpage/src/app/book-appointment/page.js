@@ -5,9 +5,11 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import { useLanguage } from '../context/LanguageContext';
-import { translations } from '../lib/translations';
+import { clinicPhoneHref, translations } from '../lib/translations';
 import ReCAPTCHA from 'react-google-recaptcha';
 import { bookAppointment } from '@/lib/api';
+import { bookingDigits, clinicToday } from '@/lib/booking-calendar';
+import BikramSambatDatePicker from './BikramSambatDatePicker';
 
 const initialForm = {
   fullName: '', email: '', phone: '', gender: '', date: '', time: '', message: '', botField: '',
@@ -17,16 +19,7 @@ const preferredTimes = Array.from({ length: 27 }, (_, index) => {
   const hour = String(7 + Math.floor(index / 2)).padStart(2, '0');
   return `${hour}:${index % 2 === 0 ? '00' : '30'}`;
 });
-const dayFormat = new Intl.DateTimeFormat('en', {
-  year: 'numeric', month: '2-digit', day: '2-digit',
-});
-const selectClass = 'w-full min-h-10 rounded-md border border-input bg-white px-3 py-2 text-base font-normal text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
-
-function today() {
-  const parts = dayFormat.formatToParts(new Date());
-  const date = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
-  return `${date.year}-${date.month}-${date.day}`;
-}
+const selectClass = 'w-full min-h-11 rounded-md border border-input bg-white px-2 py-2 text-base font-normal text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
 export default function BookAppointmentPage() {
   const { language, isInteractive } = useLanguage();
@@ -61,7 +54,7 @@ export default function BookAppointmentPage() {
     if (!bookingReady || form.botField || loading || submitted) return;
 
     const fullName = form.fullName.trim();
-    if (!fullName || form.date < today()) {
+    if (!fullName || form.date < clinicToday()) {
       setSubmissionError('bookingCheckFields');
       return;
     }
@@ -86,8 +79,8 @@ export default function BookAppointmentPage() {
     <section className="mx-auto max-w-2xl px-4 py-12 sm:px-6 sm:py-20">
       <h1 className="mb-4 text-4xl font-bold tracking-tight">{t.bookingRequestHeading}</h1>
       <p className="mb-8 text-slate-700">{t.bookingRequestHint}</p>
-      <a href={`tel:${t.PHONE_NUMBER}`} className="mb-5 inline-flex min-h-11 items-center font-medium text-primary underline underline-offset-4">
-        {t.phoneLabel} {t.PHONE_NUMBER}
+      <a href={clinicPhoneHref} className="mb-5 inline-flex min-h-11 items-center font-medium text-primary underline underline-offset-4">
+        {t.bookingCallReception}
       </a>
       <p role="status" className={submitted ? 'rounded-xl border border-emerald-200 bg-emerald-50 p-5 text-emerald-950' : 'sr-only'}>
         {submitted && t.bookingRequestReceived}
@@ -120,16 +113,21 @@ export default function BookAppointmentPage() {
                 <option value="Prefer not to say">{t.bookingPreferNotToSay}</option>
               </select>
             </label>
-            <div className="grid gap-5 sm:grid-cols-2">
-              <label className="block space-y-2 font-medium">
-                <span>{t.bookingDateLabel}</span>
-                <Input type="date" name="date" required min={isInteractive ? today() : undefined} value={form.date} onChange={handleChange} />
-              </label>
-              <label className="block space-y-2 font-medium">
+            <div className="grid gap-5 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+              {bookingReady && (
+                <BikramSambatDatePicker
+                  language={language}
+                  labels={t}
+                  minimum={clinicToday()}
+                  onChange={(date) => setForm((previous) => ({ ...previous, date }))}
+                  controlClass={selectClass}
+                />
+              )}
+              <label className="block self-end space-y-2 font-medium">
                 <span>{t.bookingTimeLabel}</span>
                 <select name="time" required value={form.time} onChange={handleChange} className={selectClass}>
                   <option value="" disabled>{t.bookingChooseTime}</option>
-                  {preferredTimes.map((time) => <option key={time} value={time}>{time}</option>)}
+                  {preferredTimes.map((time) => <option key={time} value={time}>{bookingDigits(time, language)}</option>)}
                 </select>
               </label>
             </div>

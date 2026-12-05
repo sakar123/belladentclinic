@@ -48,7 +48,10 @@ test.describe('Landing site @smoke', () => {
     await expect(page.getByLabel('Email address', { exact: false })).toHaveAttribute('type', 'email');
     await expect(page.getByLabel('Phone number', { exact: false })).toHaveAttribute('required', '');
     await expect(page.getByRole('combobox', { name: 'Gender' })).toBeVisible();
-    await expect(page.getByLabel('Preferred date')).toHaveAttribute('type', 'date');
+    const calendar = page.getByRole('group', { name: 'Preferred date (Bikram Sambat)' });
+    await expect(calendar.getByRole('combobox', { name: 'Day', exact: true })).toBeEnabled();
+    await expect(calendar.getByRole('combobox', { name: 'Month', exact: true })).toBeVisible();
+    await expect(calendar.getByRole('combobox', { name: 'Year', exact: true })).toBeVisible();
     await expect(page.getByRole('combobox', { name: 'Preferred time' })).toBeVisible();
     await expect(booking.submitButton()).toBeEnabled();
     await expect(page.getByText('Reception will contact you to confirm.', { exact: false })).toBeVisible();
@@ -56,10 +59,47 @@ test.describe('Landing site @smoke', () => {
 
     await page.getByRole('button', { name: 'Switch to Nepali' }).click();
     await expect(page.getByRole('heading', { name: 'अपोइन्टमेन्टका लागि अनुरोध गर्नुहोस्' })).toBeVisible();
-    await expect(page.getByRole('combobox', { name: 'रोजेको समय' })).toBeVisible();
+    await expect(page.getByRole('group', { name: 'रोजेको मिति (विक्रम संवत्)' })).toBeVisible();
+    await expect(page.getByRole('combobox', { name: 'रोजेको समय' }).locator('option[value="10:00"]')).toHaveText('१०:००');
     await page.reload();
     await expect(page.getByRole('heading', { name: 'अपोइन्टमेन्टका लागि अनुरोध गर्नुहोस्' })).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('lang', 'ne');
+  });
+
+  test('Bikram Sambat New Year follows Kathmandu midnight and submits the correct date', async ({ page, baseURL }) => {
+    const booking = new LandingBookingPage(page);
+    await page.clock.setFixedTime(new Date('2026-04-13T18:14:59Z'));
+    await booking.open();
+    await expect(page.getByRole('combobox', { name: 'Year', exact: true })).toHaveValue('2082');
+
+    await page.clock.setFixedTime(new Date('2026-04-13T18:15:00Z'));
+    await page.reload();
+    await expect(page.getByRole('combobox', { name: 'Year', exact: true })).toHaveValue('2083');
+    await expect(page.getByRole('combobox', { name: 'Month', exact: true })).toHaveValue('0');
+
+    const headers = {
+      'access-control-allow-origin': new URL(baseURL ?? 'http://localhost:3001').origin,
+      'access-control-allow-headers': 'content-type',
+      'access-control-allow-methods': 'POST, OPTIONS',
+    };
+    await page.route('**/api/LandingPage/appointment', (route) => {
+      if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+      return route.fulfill({ status: 201, headers, json: { appointmentId: 'calendar-fixture' } });
+    });
+    await booking.fill({
+      fullName: 'Calendar Fixture',
+      email: 'calendar-fixture@example.com',
+      phone: '5550000031',
+      gender: 'Other',
+      date: { year: '2083', month: '0', day: '1' },
+      time: '10:00',
+    });
+    const request = page.waitForRequest((request) =>
+      request.method() === 'POST' && new URL(request.url()).pathname === '/api/LandingPage/appointment'
+    );
+    await booking.submitButton().click();
+    expect((await request).postDataJSON()).toMatchObject({ date: '2026-04-14', time: '10:00' });
+    await expect(page.getByRole('status').filter({ hasText: 'We received your request.' })).toBeVisible();
   });
 
   test('visitor can submit a real appointment request @write', async ({ page, request }) => {
@@ -73,9 +113,6 @@ test.describe('Landing site @smoke', () => {
     expect(await readiness.json()).toEqual({ environment: 'e2e' });
 
     const booking = new LandingBookingPage(page);
-    const future = new Date();
-    future.setDate(future.getDate() + 7);
-    const date = future.toISOString().slice(0, 10);
     const unique = Date.now();
     const visitReason = 'Synthetic booking ' + unique;
 
@@ -85,7 +122,6 @@ test.describe('Landing site @smoke', () => {
       email: `e2e+${unique}@example.com`,
       phone: `555${String(unique).slice(-7)}`,
       gender: 'Other',
-      date,
       time: '10:00',
       message: visitReason,
     });
