@@ -50,6 +50,7 @@ export const translations = {
       bookingRequestHeading: "Request an appointment",
       bookingRequestHint: "Choose a date and time that work for you. Reception will contact you to confirm.",
       bookingRequestAction: "Request appointment",
+      bookingCallReception: "Call reception to request a visit",
       bookingRequestReceived: "We received your request. Our reception team will contact you to confirm your visit.",
       bookingCheckFields: "Check your name and preferred date.",
       bookingRequestFailed: "We couldn't send your request. Please try again.",
@@ -60,7 +61,10 @@ export const translations = {
       bookingFemale: "Female",
       bookingOther: "Other",
       bookingPreferNotToSay: "Prefer not to say",
-      bookingDateLabel: "Preferred date",
+      bookingDateLabel: "Preferred date (Bikram Sambat)",
+      bookingDay: "Day",
+      bookingMonth: "Month",
+      bookingYear: "Year",
       bookingTimeLabel: "Preferred time",
       bookingChooseTime: "Select a time",
       bookingMessageLabel: "Message (optional)",
@@ -219,6 +223,7 @@ export const translations = {
       bookingRequestHeading: "अपोइन्टमेन्टका लागि अनुरोध गर्नुहोस्",
       bookingRequestHint: "आफूलाई मिल्ने मिति र समय छान्नुहोस्। तपाईंको भेट पक्का गर्न हाम्रो रिसेप्सन टोलीले सम्पर्क गर्नेछ।",
       bookingRequestAction: "अनुरोध पठाउनुहोस्",
+      bookingCallReception: "भेटका लागि रिसेप्सनमा फोन गर्नुहोस्",
       bookingRequestReceived: "तपाईंको अनुरोध प्राप्त भयो। तपाईंको भेट पक्का गर्न हाम्रो रिसेप्सन टोलीले सम्पर्क गर्नेछ।",
       bookingCheckFields: "आफ्नो नाम र रोजेको मिति जाँच गर्नुहोस्।",
       bookingRequestFailed: "अनुरोध पठाउन सकिएन। कृपया फेरि प्रयास गर्नुहोस्।",
@@ -229,7 +234,10 @@ export const translations = {
       bookingFemale: "महिला",
       bookingOther: "अन्य",
       bookingPreferNotToSay: "भन्न चाहन्नँ",
-      bookingDateLabel: "रोजेको मिति",
+      bookingDateLabel: "रोजेको मिति (विक्रम संवत्)",
+      bookingDay: "गते",
+      bookingMonth: "महिना",
+      bookingYear: "वर्ष",
       bookingTimeLabel: "रोजेको समय",
       bookingChooseTime: "समय छान्नुहोस्",
       bookingMessageLabel: "सन्देश (ऐच्छिक)",
@@ -338,4 +346,5 @@ bookYourVisit: "आफ्नो भेट बुक गर्नुहोस्"
 
     },
   };
-  
+
+export const clinicPhoneHref = `tel:${translations.en.PHONE_NUMBER.replaceAll('-', '')}`;

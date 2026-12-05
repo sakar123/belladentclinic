@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { useLanguage } from '../context/LanguageContext';
-import { translations } from '../lib/translations';
+import { clinicPhoneHref, translations } from '../lib/translations';
 
 export default function DirectionsPage() {
   const { language } = useLanguage();
@@ -66,7 +66,7 @@ export default function DirectionsPage() {
                 </InfoItem>
                 <InfoItem
                   icon={Phone}
-                  href={`tel:${t.PHONE_NUMBER}`}
+                  href={clinicPhoneHref}
                   label={t.PHONE_NUMBER}
                 />
                 <InfoItem

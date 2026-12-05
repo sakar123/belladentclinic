@@ -112,8 +112,8 @@ jobs:
         working-directory: clinic-landingpage
       - run: npm ci
         working-directory: e2e
-      - name: Install Chromium
-        run: npx playwright install --with-deps chromium
+      - name: Install browser engines
+        run: npx playwright install --with-deps chromium webkit
         working-directory: e2e
       - name: Start disposable API and Postgres
         id: stack

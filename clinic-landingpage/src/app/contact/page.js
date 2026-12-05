@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import { useLanguage } from '../context/LanguageContext';
-import { translations } from '../lib/translations';
+import { clinicPhoneHref, translations } from '../lib/translations';
 import { INSTAGRAM_URL, FACEBOOK_URL, WHATSAPP_URL } from '@/lib/socialLinks';
 
 export default function ContactPage() {
@@ -79,7 +79,7 @@ export default function ContactPage() {
           <Card className="shadow-lg">
             <CardContent className="p-6 space-y-4">
               <CardTitle className="text-2xl">{t.contactDirectTitle}</CardTitle>
-              <ContactLink icon={Phone} href={`tel:${t.PHONE_NUMBER}`} label={t.PHONE_NUMBER} ariaLabel={t.phoneLabel} />
+              <ContactLink icon={Phone} href={clinicPhoneHref} label={t.PHONE_NUMBER} ariaLabel={t.phoneLabel} />
               <ContactLink icon={Mail} href={`mailto:${t.EMAIL}`} label={t.EMAIL} ariaLabel={t.emailLabel} />
               <ContactLink icon={MessageCircle} href={WHATSAPP_URL} label={t.whatsappLabel} ariaLabel={t.whatsappLabel} />
               <ContactLink icon={Instagram} href={INSTAGRAM_URL} label={t.instagramLabel} ariaLabel={t.instagramLabel} />
