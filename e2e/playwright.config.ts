@@ -82,7 +82,7 @@ export default defineConfig({
     },
     {
       name: 'landing-chromium',
-      testMatch: /tests\/landing\/.*\.spec\.ts/,
+      testMatch: [/tests\/landing\/.*\.spec\.ts/, /tests\/public\/.*\.spec\.ts/],
       use: { ...devices['Desktop Chrome'], baseURL: landingUrl },
     },
     {
@@ -107,7 +107,7 @@ export default defineConfig({
     },
     {
       name: 'production-chromium',
-      testMatch: /tests\/production\/.*\.spec\.ts/,
+      testMatch: [/tests\/production\/.*\.spec\.ts/, /tests\/public\/.*\.spec\.ts/],
       use: {
         ...devices['Desktop Chrome'],
         baseURL: process.env.E2E_PRODUCTION_LANDING_URL ?? 'https://belladentclinic.com',

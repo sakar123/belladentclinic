@@ -10,6 +10,15 @@ export function LanguageProvider({ children }) {
   const [isInteractive, setIsInteractive] = useState(false);
 
   useEffect(() => {
+    const url = new URL(window.location.href);
+    const requestedLanguage = url.searchParams.get('lang');
+    if (requestedLanguage === 'en' || requestedLanguage === 'ne') {
+      setLanguage(requestedLanguage);
+      url.searchParams.delete('lang');
+      window.history.replaceState(window.history.state, '', url.toString());
+      setIsInteractive(true);
+      return;
+    }
     try {
       if (localStorage.getItem(languagePreference) === 'ne') setLanguage('ne');
     } catch {

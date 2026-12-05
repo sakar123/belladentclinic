@@ -13,7 +13,7 @@ test.describe('Landing site @smoke', () => {
     });
 
     await page.goto('/');
-    await page.getByRole('button', { name: 'Toggle menu' }).click();
+    await page.locator('header summary').click();
     await page.getByRole('navigation').getByRole('link', { name: 'About Us' }).click();
     await expect(page).toHaveTitle(/About BellaDent/);
     await expect(page.getByRole('main')).toHaveCount(1);
