@@ -5,7 +5,7 @@ export class LandingBookingPage {
 
   async open() {
     await this.page.goto('/book-appointment/');
-    await expect(this.page.getByRole('heading', { name: /book an appointment/i })).toBeVisible();
+    await expect(this.page.getByRole('heading', { name: 'Request an appointment' })).toBeVisible();
   }
 
   async fill(values: {
@@ -27,6 +27,6 @@ export class LandingBookingPage {
   }
 
   submitButton() {
-    return this.page.getByRole('button', { name: /book appointment/i });
+    return this.page.getByRole('button', { name: 'Request appointment' });
   }
 }

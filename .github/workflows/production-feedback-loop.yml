@@ -2,37 +2,31 @@ name: Production Feedback Loop
 
 on:
   schedule:
-    - cron: '*/30 * * * *'
+    - cron: '17,47 * * * *'
   workflow_dispatch:
-  workflow_run:
-    workflows:
-      - Deploy ClinicApi (PROD) via S3 + SSM
-      - Deploy Clinic Portal (PROD) via S3 + SSM
-      - Clinic Landing Page CI/CD (AWS) - OIDC
-    branches: [main]
-    types: [completed]
+  workflow_call:
 
 permissions:
   contents: read
   issues: write
 
-concurrency:
-  group: production-feedback-loop
-  cancel-in-progress: false
-
 jobs:
   production-observation:
     name: Read-only production observation
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    concurrency:
+      group: production-feedback-loop
+      queue: max
     env:
-      E2E_START_APPS: 'false'
-      E2E_STRICT_CONSOLE: 'true'
       E2E_PRODUCTION_LANDING_URL: ${{ vars.E2E_PRODUCTION_LANDING_URL || 'https://belladentclinic.com' }}
       E2E_PRODUCTION_PORTAL_URL: ${{ vars.E2E_PRODUCTION_PORTAL_URL || 'https://portal.belladentclinic.com' }}
       E2E_PRODUCTION_API_URL: ${{ vars.E2E_PRODUCTION_API_URL || 'https://api.belladentclinic.com/api' }}
     steps:
       - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
@@ -50,26 +44,28 @@ jobs:
         working-directory: e2e
       - name: Build improvement report
         id: feedback
-        if: always()
+        if: ${{ !cancelled() }}
         run: npm run feedback:build
         working-directory: e2e
-      - name: Upload traces, screenshots, video, and UX findings
-        if: always()
+      - name: Upload sanitized production findings
+        if: ${{ !cancelled() && steps.feedback.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
-          name: production-feedback-${{ github.run_id }}
-          path: e2e/artifacts
-          if-no-files-found: warn
+          name: production-feedback-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            e2e/artifacts/ux-findings.json
+            e2e/artifacts/feedback.txt
+          if-no-files-found: error
           retention-days: 30
       - name: Reconcile production feedback issues
-        if: always()
+        if: ${{ !cancelled() }}
         uses: actions/github-script@v8
         env:
           SYNTHETIC_OUTCOME: ${{ steps.synthetic.outcome }}
+          REPORT_OUTCOME: ${{ steps.feedback.outcome }}
           HAS_FINDINGS: ${{ steps.feedback.outputs.has_findings }}
           FEEDBACK_FINGERPRINT: ${{ steps.feedback.outputs.fingerprint }}
-          HIGH_COUNT: ${{ steps.feedback.outputs.high_count }}
-          FEEDBACK_PATH: e2e/artifacts/feedback.md
+          FEEDBACK_PATH: e2e/artifacts/feedback.txt
         with:
           script: |
             const fs = require('fs');
@@ -87,7 +83,7 @@ jobs:
 
             async function findIssue(label, title) {
               const issues = await github.paginate(github.rest.issues.listForRepo, { owner, repo, state: 'open', labels: label, per_page: 100 });
-              return issues.find((issue) => !issue.pull_request && issue.title === title);
+              return issues.find((issue) => !issue.pull_request && issue.user?.login === 'github-actions[bot]' && issue.title === title);
             }
 
             async function closeIssue(issue, message) {
@@ -101,8 +97,9 @@ jobs:
 
             const failureTitle = '[Production] Synthetic monitoring failure';
             const failureIssue = await findIssue('production-monitor', failureTitle);
-            if (process.env.SYNTHETIC_OUTCOME !== 'success') {
-              const body = `The read-only production monitor failed.\n\nRun: ${runUrl}\n\nDownload the Playwright artifact for traces, screenshots, video, JUnit output, and browser diagnostics. No production data mutation is performed by this workflow.`;
+            const passed = process.env.SYNTHETIC_OUTCOME === 'success' && process.env.REPORT_OUTCOME === 'success';
+            if (!passed) {
+              const body = `The read-only production monitor did not pass.\n\nWorkflow revision: \`${context.sha}\`\n\nRun: ${runUrl}\n\nSee the job for status and accessibility summaries.`;
               if (failureIssue) {
                 await github.rest.issues.update({ owner, repo, issue_number: failureIssue.number, body });
               } else {
@@ -115,7 +112,7 @@ jobs:
             const uxTitle = '[UX] Continuous production improvement findings';
             const uxIssue = await findIssue('ux-feedback', uxTitle);
             const hasFindings = process.env.HAS_FINDINGS === 'true';
-            if (hasFindings) {
+            if (process.env.REPORT_OUTCOME === 'success' && hasFindings) {
               const report = fs.existsSync(process.env.FEEDBACK_PATH) ? fs.readFileSync(process.env.FEEDBACK_PATH, 'utf8') : 'UX findings were generated; see the workflow artifact.';
               const fingerprint = process.env.FEEDBACK_FINGERPRINT || 'unknown';
               const body = `${report}\n\nLatest evidence: ${runUrl}\n\n<!-- fingerprint:${fingerprint} -->`;
@@ -126,9 +123,9 @@ jobs:
               } else {
                 await github.rest.issues.create({ owner, repo, title: uxTitle, body, labels: ['ux-feedback'] });
               }
-            } else if (process.env.SYNTHETIC_OUTCOME === 'success') {
+            } else if (passed) {
               await closeIssue(uxIssue, `The current automated UX audit has no remaining findings: ${runUrl}`);
             }
       - name: Preserve failing monitor status
-        if: steps.synthetic.outcome != 'success'
+        if: ${{ !cancelled() && steps.synthetic.outcome != 'success' }}
         run: exit 1

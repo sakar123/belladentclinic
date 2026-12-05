@@ -110,3 +110,10 @@ jobs:
           set -euo pipefail
           status="$(curl --retry 10 --retry-delay 5 --retry-all-errors -sS -o /dev/null -w '%{http_code}' -X OPTIONS "${PUBLIC_API_URL}/LandingPage/appointment")"
           test "${status}" = "204"
+
+  observe-production:
+    needs: build-and-deploy
+    uses: ./.github/workflows/production-feedback-loop.yml
+    permissions:
+      contents: read
+      issues: write

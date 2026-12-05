@@ -4,7 +4,7 @@ import path from 'node:path';
 
 const artifactDirectory = path.resolve('artifacts');
 const findingsPath = path.join(artifactDirectory, 'ux-findings.json');
-const reportPath = path.join(artifactDirectory, 'feedback.md');
+const reportPath = path.join(artifactDirectory, 'feedback.txt');
 const payload = fs.existsSync(findingsPath) ? JSON.parse(fs.readFileSync(findingsPath, 'utf8')) : { findings: [] };
 const findings = Array.isArray(payload.findings) ? payload.findings : [];
 const severityOrder = { high: 0, medium: 1, low: 2 };
@@ -17,8 +17,6 @@ const counts = findings.reduce((result, finding) => {
 
 const lines = [
   '# Continuous production UX findings',
-  '',
-  `Targets: landing \`${payload.targets?.landingUrl ?? 'unknown'}\`, portal \`${payload.targets?.portalUrl ?? 'unknown'}\`, API \`${payload.targets?.apiUrl ?? 'unknown'}\`.`,
   '',
   `Current findings: **${findings.length}** (high: ${counts.high ?? 0}, medium: ${counts.medium ?? 0}, low: ${counts.low ?? 0}).`,
   '',
@@ -42,6 +40,6 @@ fs.writeFileSync(reportPath, report);
 
 const fingerprint = crypto.createHash('sha256').update(report).digest('hex').slice(0, 16);
 if (process.env.GITHUB_OUTPUT) {
-  fs.appendFileSync(process.env.GITHUB_OUTPUT, `has_findings=${findings.length > 0}\nfingerprint=${fingerprint}\nhigh_count=${counts.high ?? 0}\n`);
+  fs.appendFileSync(process.env.GITHUB_OUTPUT, `has_findings=${findings.length > 0}\nfingerprint=${fingerprint}\n`);
 }
 console.log(report);

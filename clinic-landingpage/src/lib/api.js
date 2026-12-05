@@ -1,16 +1,15 @@
 // Single source: Clinic API base URL
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL;
-const API_KEY = process.env.NEXT_PUBLIC_API_KEY;
 
 const joinUrl = (base, path) => {
-    const b = (base || '').replace(/\/$/, '');
+    const b = base.replace(/\/+$/, '').replace(/\/api$/i, '');
     const p = path.startsWith('/') ? path : `/${path}`;
     return `${b}${p}`;
 };
 
 const apiFetch = async (endpoint, options = {}) => {
     if (!API_BASE_URL) {
-        const hint = 'Set NEXT_PUBLIC_CLINIC_API_BASE_URL to the Clinic API origin, e.g., http://localhost:5112';
+        const hint = 'Set NEXT_PUBLIC_API_BASE_URL to the Clinic API origin, e.g., http://localhost:5112';
         console.error('API base URL is undefined. ' + hint);
         throw new Error('API base URL is undefined. ' + hint);
     }
@@ -20,10 +19,6 @@ const apiFetch = async (endpoint, options = {}) => {
         'Content-Type': 'application/json',
         ...options.headers,
     };
-
-    if (API_KEY) {
-        headers['X-Clinic-Key'] = API_KEY;
-    }
 
     // Perform an explicit CORS preflight (OPTIONS) before the actual request when cross-origin.
     try {
@@ -80,8 +75,4 @@ export const bookAppointment = (data) => {
 
 export const getReviews = () => {
     return apiFetch('/api/landingpage/reviews');
-};
-
-export const getAppointments = () => {
-    return apiFetch('/api/Appointment');
 };

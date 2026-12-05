@@ -1,9 +1,7 @@
 'use client';
 
-import Image from 'next/image';
 import { motion } from 'framer-motion';
 import { ArrowRight, HeartHandshake, Microscope, MessageSquare, Sparkles, Check } from 'lucide-react';
-import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { useLanguage } from '../context/LanguageContext';
 import { translations } from '../lib/translations';
@@ -18,39 +16,23 @@ const FADE_UP = {
 // Hero Section
 function HeroSection({ t }) {
   return (
-    <section className="relative grid min-h-[700px] grid-cols-1 items-center lg:grid-cols-2 lg:h-screen">
-      {/* Video/Image Side */}
-      <div className="absolute inset-0 z-0 h-full w-full lg:relative lg:order-2">
-        <video 
-          className="h-full w-full object-cover brightness-[0.4] lg:brightness-100" 
-          autoPlay 
-          loop 
-          muted 
-          playsInline 
-          preload="metadata"
-          src="/videos/clinic-ambience.mp4"
-          aria-label="BellaDent clinic interior video"
-        />
-        <div className="absolute inset-0 bg-gradient-to-t from-black via-black/80 to-transparent lg:hidden" />
-      </div>
-
-      {/* Text Content */}
+    <section className="border-b border-sky-100 bg-gradient-to-b from-sky-50 to-white">
       <motion.div 
         initial="initial" 
         animate="animate" 
         variants={{ animate: { transition: { staggerChildren: 0.15 } } }} 
-        className="relative z-10 flex flex-col items-start px-6 py-16 lg:order-1 lg:px-12 lg:py-24 xl:px-20"
+        className="mx-auto flex max-w-5xl flex-col items-center px-6 py-20 text-center sm:py-28"
       >
         <motion.h1 
           variants={FADE_UP} 
-          className="text-4xl font-bold leading-tight tracking-tight text-white sm:text-5xl lg:text-6xl xl:text-7xl lg:text-black"
+          className="text-4xl font-bold leading-tight tracking-tight text-slate-950 sm:text-5xl lg:text-6xl"
         >
           {t.aboutHeroTitle}
         </motion.h1>
         
         <motion.p 
           variants={FADE_UP} 
-          className="mt-6 max-w-xl text-lg leading-relaxed text-white sm:text-xl lg:text-gray-700"
+          className="mt-6 max-w-xl text-lg leading-relaxed text-slate-700 sm:text-xl"
         >
           {t.aboutHeroSubtitle}
         </motion.p>
@@ -59,7 +41,7 @@ function HeroSection({ t }) {
           <Button 
             asChild 
             size="lg" 
-            className="group rounded-full bg-blue-500 px-8 py-6 text-lg font-semibold hover:bg-blue-600 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
+            className="group rounded-full bg-blue-700 px-8 py-6 text-lg font-semibold hover:bg-blue-800 focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-2"
             aria-label="Book a dental consultation at BellaDent"
           >
             <Link href="/book-appointment">
@@ -180,65 +162,48 @@ function GuidesSection({ t }) {
 function DoctorSection({ t }) {
   return (
     <section className="bg-white py-24 sm:py-32">
-      <div className="container mx-auto max-w-7xl px-6">
-        <motion.div
+      <div className="mx-auto max-w-3xl px-6">
+        <motion.article
           initial="initial"
           whileInView="animate"
           viewport={{ once: true, amount: 0.3 }}
-          variants={{ animate: { transition: { staggerChildren: 0.2 } } }}
-          className="grid grid-cols-1 items-center gap-12 lg:grid-cols-2 lg:gap-16"
+          variants={FADE_UP}
+          className="rounded-3xl border border-slate-200 bg-slate-50 px-6 py-10 sm:px-12 sm:py-12"
         >
-          {/* Photo */}
-          <motion.div variants={FADE_UP} className="relative">
-            <div className="overflow-hidden rounded-2xl border-8 border-white shadow-2xl">
-              <Image
-                src="/images/team-1.jpg"
-                alt="Dr. Srishti Poudel, Lead Dentist and MDS Perio-orthodontics Specialist at BellaDent Dental Clinic in Lalitpur"
-                width={500}
-                height={600}
-                className="h-full w-full object-cover"
-                loading="lazy"
-              />
-            </div>
-          </motion.div>
+          <h2 className="text-3xl font-bold leading-tight tracking-tight text-black sm:text-4xl lg:text-5xl">
+            {t.meetDoctorTitle}
+          </h2>
 
-          {/* Bio */}
-          <motion.div variants={FADE_UP} className="flex flex-col">
-            <h2 className="text-3xl font-bold leading-tight tracking-tight text-black sm:text-4xl lg:text-5xl">
-              {t.meetDoctorTitle}
-            </h2>
-            
-            <div className="mt-4 inline-block rounded-full bg-blue-50 px-4 py-2 text-sm font-semibold text-blue-700">
-              {t.doctorSpecialty}
-            </div>
+          <div className="mt-4 inline-block rounded-full bg-blue-50 px-4 py-2 text-sm font-semibold text-blue-700">
+            {t.doctorSpecialty}
+          </div>
 
-            <p className="mt-8 text-lg leading-relaxed text-gray-700">
-              {t.doctorBioP1}
-            </p>
+          <p className="mt-8 text-lg leading-relaxed text-gray-700">
+            {t.doctorBioP1}
+          </p>
 
-            <p className="mt-6 text-lg leading-relaxed text-gray-700">
-              {t.doctorBioP2}
-            </p>
+          <p className="mt-6 text-lg leading-relaxed text-gray-700">
+            {t.doctorBioP2}
+          </p>
 
-            <p className="mt-6 text-lg leading-relaxed text-gray-700">
-              {t.doctorBioP3}
-            </p>
+          <p className="mt-6 text-lg leading-relaxed text-gray-700">
+            {t.doctorBioP3}
+          </p>
 
-            <div className="mt-8">
-              <Button
-                asChild
-                size="lg"
-                variant="outline"
-                className="rounded-full border-2 border-gray-900 px-8 py-6 text-lg font-semibold text-gray-900 hover:bg-gray-900 hover:text-white focus-visible:ring-2 focus-visible:ring-gray-900 focus-visible:ring-offset-2"
-                aria-label="Schedule an appointment with Dr. Srishti Poudel"
-              >
-                <Link href="/book-appointment">
-                  {t.scheduleWithDoctor}
-                </Link>
-              </Button>
-            </div>
-          </motion.div>
-        </motion.div>
+          <div className="mt-8">
+            <Button
+              asChild
+              size="lg"
+              variant="outline"
+              className="rounded-full border-2 border-gray-900 px-8 py-6 text-lg font-semibold text-gray-900 hover:bg-gray-900 hover:text-white focus-visible:ring-2 focus-visible:ring-gray-900 focus-visible:ring-offset-2"
+              aria-label="Schedule an appointment with Dr. Srishti Poudel"
+            >
+              <Link href="/book-appointment">
+                {t.scheduleWithDoctor}
+              </Link>
+            </Button>
+          </div>
+        </motion.article>
       </div>
     </section>
   );
@@ -367,27 +332,12 @@ export default function AboutPage() {
 
   return (
     <>
-      {/* SEO Meta Tags */}
-      <head>
-        <title>About BellaDent | Expert Dental Care in Lalitpur, Nepal</title>
-        <meta
-          name="description"
-          content="Meet Dr. Srishti Poudel (MDS, Perio-orthodontics) and the BellaDent team. Gentle, modern dental care in Lalitpur with a patient-first approach."
-        />
-        <meta
-          name="keywords"
-          content="dentist Lalitpur, dental clinic Nepal, Dr. Srishti Poudel, periodontics, orthodontics, gentle dentist, expert dental care, BellaDent"
-        />
-      </head>
-
-      <main>
-        <HeroSection t={t} />
-        <ApproachSection t={t} />
-        <GuidesSection t={t} />
-        <DoctorSection t={t} />
-        <WhyChooseSection t={t} />
-        <FinalCtaSection t={t} />
-      </main>
+      <HeroSection t={t} />
+      <ApproachSection t={t} />
+      <GuidesSection t={t} />
+      <DoctorSection t={t} />
+      <WhyChooseSection t={t} />
+      <FinalCtaSection t={t} />
     </>
   );
 }

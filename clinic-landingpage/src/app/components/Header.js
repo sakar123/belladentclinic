@@ -15,7 +15,7 @@ const navigationLinks = [
 
 export default function Header() {
   const [isOpen, setIsOpen] = useState(false);
-  const { language, toggleLanguage } = useLanguage();
+  const { language, toggleLanguage, isInteractive } = useLanguage();
   const t = translations[language];
 
   return (
@@ -35,16 +35,24 @@ export default function Header() {
         </nav>
 
         <div className="flex items-center space-x-4">
-          <button onClick={toggleLanguage} className="text-sm font-semibold text-muted-foreground hover:text-primary">
+          <button
+            type="button"
+            onClick={toggleLanguage}
+            disabled={!isInteractive}
+            aria-label={language === 'en' ? 'Switch to Nepali' : 'अङ्ग्रेजीमा बदल्नुहोस्'}
+            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md text-sm font-semibold text-muted-foreground hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
             {language === 'en' ? 'ने' : 'EN'}
           </button>
           <a href="/book-appointment/" className="hidden md:inline-block bg-primary text-primary-foreground px-6 py-2 rounded-lg font-semibold hover:bg-primary/90 transition-colors">
             {t.bookNow}
           </a>
           <button
-            className="md:hidden"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center md:hidden"
             onClick={() => setIsOpen(!isOpen)}
             aria-label="Toggle menu"
+            aria-expanded={isOpen}
+            disabled={!isInteractive}
           >
             {isOpen ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
           </button>
@@ -55,9 +63,9 @@ export default function Header() {
       {isOpen && (
         <div className="md:hidden bg-background/95 backdrop-blur-md">
           <nav className="flex flex-col items-center space-y-4 py-6">
-            {navigationLinks.map(({ href, label }) => (
+            {navigationLinks.map(({ href, key }) => (
               <a key={href} href={href} className="text-lg font-medium text-foreground hover:text-primary transition-colors" onClick={() => setIsOpen(false)}>
-                {t[label]}
+                {t[key]}
               </a>
             ))}
             <a href="/book-appointment/" className="bg-primary text-primary-foreground px-6 py-2 rounded-lg font-semibold hover:bg-primary/90 transition-colors">
