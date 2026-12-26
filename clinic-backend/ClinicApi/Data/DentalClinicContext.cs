@@ -212,7 +212,7 @@ namespace ClinicApi.Data
             modelBuilder.Entity<ClinicSetting>()
                 .Property(s => s.time_zone_id)
                 .HasMaxLength(80)
-                .HasDefaultValue("America/Chicago");
+                .HasDefaultValue(Models.AppSettings.ClinicSettings.DefaultTimeZoneId);
 
             modelBuilder.Entity<ClinicSetting>()
                 .Property(s => s.created_at)

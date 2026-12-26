@@ -37,7 +37,8 @@ namespace ClinicApi.Tests.Unit.Appointments
                 _mockStaffRepo.Object,
                 new Mock<IPatientService>().Object,
                 new Mock<ILogger<AppointmentService>>().Object,
-                new Mock<INotificationOrchestrator>().Object
+                new Mock<INotificationOrchestrator>().Object,
+                _queryDb
             );
         }
 

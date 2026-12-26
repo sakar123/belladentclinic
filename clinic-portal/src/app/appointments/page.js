@@ -62,7 +62,8 @@ export default function AppointmentsPage() {
   const [q, setQ] = useState('');
   const [activeStatusIds, setActiveStatusIds] = useState(new Set());
   const [viewMode, setViewMode] = useState('week'); // 'cards' | 'day' | 'week' | 'month'
-  const [refDate, setRefDate] = useState(() => clinicDateTime.todayKey());
+  const [selectedDate, setRefDate] = useState('');
+  const refDate = selectedDate || clinicDateTime.todayKey();
 
   const toggleStatus = (id) => {
     setActiveStatusIds(prev => {

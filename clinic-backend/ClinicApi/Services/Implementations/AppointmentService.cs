@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using ClinicApi.Data;
 using ClinicApi.Data.Repositories;
 using ClinicApi.Models.DTOs;
 using ClinicApi.Models.DTOs.Notifications;
@@ -9,13 +10,17 @@ using ClinicApi.Models.Entities;
 using ClinicApi.Mappers;
 using Microsoft.Extensions.Logging;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace ClinicApi.Services.Implementations
 {
     public class AppointmentService : IAppointmentService
     {
+        private const string WebBookingSource = "public-booking";
+        private static readonly TimeZoneInfo BookingTimeZone = TimeZoneInfo.FindSystemTimeZoneById(Models.AppSettings.ClinicSettings.DefaultTimeZoneId);
+        private readonly DentalClinicContext _db;
         private readonly IRepository<Appointment> _appointmentRepository;
         private readonly IRepository<AppointmentStatus> _statusRepository;
         private readonly IRepository<Patient> _patientRepository;
@@ -33,8 +38,10 @@ namespace ClinicApi.Services.Implementations
             IPatientService patientService,
             ILogger<AppointmentService> logger,
             INotificationOrchestrator notificationOrchestrator,
+            DentalClinicContext db,
             IClinicDateTimeService? clinicDateTime = null)
         {
+            _db = db;
             _appointmentRepository = appointmentRepository;
             _statusRepository = statusRepository;
             _patientRepository = patientRepository;
@@ -47,121 +54,84 @@ namespace ClinicApi.Services.Implementations
 
         public async Task<Appointment> CreateAppointmentFromLandingPageAsync(LandingPageAppointmentRequestDto request)
         {
-            _logger.LogInformation("Starting appointment creation process from landing page for {FullName}", request.FullName);
-
-            // 1. Find or create the patient entity
-            var patientEntity = await _patientService.FindOrCreatePatientFromLandingPageAsync(request);
-            if (patientEntity == null)
+            if (!DateOnly.TryParseExact(request.Date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
+                || !TimeOnly.TryParseExact(request.Time, ["HH:mm", "HH:mm:ss"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var time))
             {
-                // This should not happen based on the implementation of FindOrCreate, but as a safeguard:
-                _logger.LogError("Failed to find or create a patient for email {Email}", request.Email);
-                throw new InvalidOperationException("Could not find or create a patient.");
+                throw new ArgumentException("Choose a valid preferred date and time.");
             }
-             _logger.LogInformation("Using patient with ID {PatientId} for appointment", patientEntity.id);
 
-            // 2. Get default values for Staff and Status
-            var defaultStaff = (await _staffRepository.GetAllAsync()).FirstOrDefault();
-            if (defaultStaff == null)
-            {
-                _logger.LogError("Cannot create appointment. No staff members found in the database.");
-                throw new InvalidOperationException("No staff available to assign the appointment to.");
-            }
-            _logger.LogInformation("Assigning appointment to default staff member with ID {StaffId}", defaultStaff.id);
+            var startTime = TimeZoneInfo.ConvertTimeToUtc(date.ToDateTime(time), BookingTimeZone);
+            var email = request.Email.Trim();
+            request.Email = email;
+            var bookingId = request.SubmissionId is Guid submissionId && submissionId != Guid.Empty
+                ? GetWebBookingId(submissionId, email)
+                : Guid.NewGuid();
 
-            var pendingStatus = (await _statusRepository.FindAsync(s => s.name.ToLower() == "pending")).FirstOrDefault();
-            if (pendingStatus == null)
+            // Serialize public bookings for this email so patient creation and a replay share one transaction.
+            await using var transaction = await _db.Database.BeginTransactionAsync();
+            await _db.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT pg_advisory_xact_lock(hashtextextended({WebBookingSource + ":" + email}, 0))");
+
+            var existing = await _appointmentRepository.GetByIdAsync(bookingId);
+            if (existing != null)
             {
-                pendingStatus = (await _statusRepository.GetAllAsync()).FirstOrDefault();
-                if (pendingStatus == null)
+                if (existing.created_by != WebBookingSource)
                 {
-                    _logger.LogError("Cannot create appointment. No appointment statuses found in the database.");
-                    throw new InvalidOperationException("No appointment status available to assign.");
+                    throw new InvalidOperationException("Could not accept this request. Please contact reception.");
                 }
-            }
-            _logger.LogInformation("Setting appointment status to '{StatusName}' with ID {StatusId}", pendingStatus.name, pendingStatus.id);
 
-            // 3. Parse date and time
-            if (!DateTime.TryParse($"{request.Date} {request.Time}", out var appointmentDateTime))
-            {
-                _logger.LogError("Could not parse date/time: {Date} {Time}", request.Date, request.Time);
-                throw new ArgumentException("The provided date or time format is invalid.");
+                await transaction.CommitAsync();
+                return existing;
             }
 
-            // 4. Create the appointment entity, satisfying 'required' properties
-            var newAppointment = new Appointment
+            var staff = (await _staffRepository.GetAllAsync()).FirstOrDefault()
+                ?? throw new InvalidOperationException("No staff available to assign the appointment to.");
+            var pending = await GetPendingStatusAsync();
+            var patient = await _patientService.FindOrCreatePatientFromLandingPageAsync(request);
+            var appointment = new Appointment
             {
-                id = Guid.NewGuid(),
-                appointment_start_time = _clinicDateTime.FromClinicTimeToUtc(appointmentDateTime),
-                duration_minutes = 30, // Default duration
+                id = bookingId,
+                appointment_start_time = startTime,
+                duration_minutes = 30,
                 reason_for_visit = request.Message,
-                created_at = DateTime.UtcNow,
-                updated_at = DateTime.UtcNow,
-                
-                // Set Foreign Keys
-                patient_id = patientEntity.id,
-                staff_id = defaultStaff.id,
-                status_id = pendingStatus.id,
-
-                // Set Required Navigation Properties
-                patient = patientEntity,
-                staff = defaultStaff,
-                status = pendingStatus,
-                treatments = new List<Treatment>()
+                created_by = WebBookingSource,
+                patient_id = patient.id,
+                staff_id = staff.id,
+                status_id = pending.id,
+                patient = patient,
+                staff = staff,
+                status = pending
             };
 
-            // 5. Save and return
-            await _appointmentRepository.AddAsync(newAppointment);
-            try
+            await _appointmentRepository.AddAsync(appointment);
+            await _appointmentRepository.SaveChangesAsync();
+            await transaction.CommitAsync();
+
+            // Reception reviews the preferred time before confirming the appointment.
+            return appointment;
+        }
+
+        private async Task<AppointmentStatus> GetPendingStatusAsync()
+        {
+            var pending = await _db.AppointmentStatus.FirstOrDefaultAsync(status => status.name.ToLower() == "pending");
+            if (pending != null)
             {
-                await _appointmentRepository.SaveChangesAsync();
-            }
-            catch (DbUpdateException ex)
-            {
-                var baseEx = ex.GetBaseException();
-                if (baseEx is PostgresException pg)
-                {
-                    _logger.LogError(ex,
-                        "Postgres error during SaveChanges for LandingPage appointment create. SqlState={SqlState}, MessageText='{MessageText}', Hint='{Hint}', Detail='{Detail}', Schema='{Schema}', Table='{Table}', Column='{Column}', DataType='{DataType}', Constraint='{Constraint}', Position={Position}. PatientId={PatientId}, StaffId={StaffId}, StatusId={StatusId}, Date='{Date}', Time='{Time}', ParsedDateTimeUtc='{ParsedUtc}'",
-                        pg.SqlState,
-                        pg.MessageText,
-                        pg.Hint,
-                        pg.Detail,
-                        pg.SchemaName,
-                        pg.TableName,
-                        pg.ColumnName,
-                        pg.DataTypeName,
-                        pg.ConstraintName,
-                        pg.Position,
-                        newAppointment.patient_id,
-                        newAppointment.staff_id,
-                        newAppointment.status_id,
-                        request.Date,
-                        request.Time,
-                        newAppointment.appointment_start_time);
-                }
-                else
-                {
-                    _logger.LogError(ex,
-                        "DbUpdateException during SaveChanges for LandingPage appointment create. PatientId={PatientId}, StaffId={StaffId}, StatusId={StatusId}, Date='{Date}', Time='{Time}', ParsedDateTimeUtc='{ParsedUtc}'",
-                        newAppointment.patient_id,
-                        newAppointment.staff_id,
-                        newAppointment.status_id,
-                        request.Date,
-                        request.Time,
-                        newAppointment.appointment_start_time);
-                }
-                throw;
+                return pending;
             }
 
-            _logger.LogInformation("Successfully created new appointment with ID {AppointmentId} for Patient {PatientId}", newAppointment.id, newAppointment.patient_id);
+            // Existing databases may lack the Pending lookup. Concurrent requests can safely seed it.
+            await _db.Database.ExecuteSqlInterpolatedAsync(
+                $"INSERT INTO appointment_status (id, name) VALUES ({Guid.NewGuid()}, 'Pending') ON CONFLICT (name) DO NOTHING");
+            return await _db.AppointmentStatus.FirstAsync(status => status.name == "Pending");
+        }
 
-            // Dispatch appointment confirmation via notification system
-            await DispatchAppointmentNotificationAsync(
-                "APPOINTMENT_CONFIRMATION",
-                patientEntity.person_id,
-                newAppointment);
-
-            return newAppointment;
+        private static Guid GetWebBookingId(Guid submissionId, string email)
+        {
+            // Give a public form submission its own stable appointment ID across retries and restarts.
+            var bytes = SHA256.HashData(Encoding.UTF8.GetBytes($"{WebBookingSource}:{submissionId:D}:{email}"));
+            bytes[6] = (byte)((bytes[6] & 0x0F) | 0x80);
+            bytes[8] = (byte)((bytes[8] & 0x3F) | 0x80);
+            return new Guid(bytes.AsSpan(0, 16), bigEndian: true);
         }
 
         public async Task<IEnumerable<AppointmentDTO>> GetAllAppointmentsAsync(Guid? patientId = null)

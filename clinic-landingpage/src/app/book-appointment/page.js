@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
@@ -30,6 +30,7 @@ export default function BookAppointmentPage() {
   const [submitted, setSubmitted] = useState(false);
   const [submissionError, setSubmissionError] = useState(null);
   const [bookingReady, setBookingReady] = useState(false);
+  const submission = useRef(null);
 
   useEffect(() => {
     if (!isInteractive) return;
@@ -66,7 +67,13 @@ export default function BookAppointmentPage() {
     setLoading(true);
     setSubmissionError(null);
     try {
-      await bookAppointment({ ...form, fullName });
+      const payload = { ...form, fullName };
+      const fields = JSON.stringify(payload);
+      if (submission.current?.fields !== fields) {
+        submission.current = { fields, id: crypto.randomUUID() };
+      }
+      await bookAppointment({ ...payload, submissionId: submission.current.id });
+      submission.current = null;
       setSubmitted(true);
     } catch {
       setSubmissionError('bookingRequestFailed');

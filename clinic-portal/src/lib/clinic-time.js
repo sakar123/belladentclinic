@@ -12,7 +12,13 @@ export const DATE_CALENDARS = [
   },
 ];
 
-export const US_TIME_ZONES = [
+export const CLINIC_TIME_ZONES = [
+  {
+    value: "Asia/Kathmandu",
+    label: "Nepal Time",
+    shortLabel: "NPT",
+    longLabel: "Nepal Time (UTC+5:45)",
+  },
   {
     value: "America/New_York",
     label: "Eastern Time",
@@ -41,10 +47,10 @@ export const US_TIME_ZONES = [
 
 export const DEFAULT_CLINIC_SETTINGS = {
   dateCalendar: "bikram-sambat",
-  timeZone: "America/Chicago",
+  timeZone: "Asia/Kathmandu",
 };
 
-const TIME_ZONE_VALUES = new Set(US_TIME_ZONES.map((zone) => zone.value));
+const TIME_ZONE_VALUES = new Set(CLINIC_TIME_ZONES.map((zone) => zone.value));
 const CALENDAR_VALUES = new Set(DATE_CALENDARS.map((calendar) => calendar.value));
 
 const dateTimeFormatters = new Map();
@@ -61,7 +67,7 @@ export function normalizeClinicSettings(value = {}) {
 }
 
 export function getClinicTimeZone(value) {
-  return US_TIME_ZONES.find((zone) => zone.value === value) || US_TIME_ZONES[1];
+  return CLINIC_TIME_ZONES.find((zone) => zone.value === value) || CLINIC_TIME_ZONES[0];
 }
 
 export function parseClinicDate(value) {

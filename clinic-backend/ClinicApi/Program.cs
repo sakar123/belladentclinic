@@ -213,6 +213,8 @@ try
             {
                 Log.Warning(migrateEx, "Database.Migrate failed; falling back to EnsureCreated.");
                 db.Database.EnsureCreated();
+                // SQL-bootstrap databases already have core tables but may have no EF migration history.
+                db.Database.ExecuteSqlRaw(ClinicApi.Migrations.EnableKathmanduTimeZone.UpgradeSql);
             }
             // Idempotent data seeding for lookups (runs only if empty)
             db.SeedData();

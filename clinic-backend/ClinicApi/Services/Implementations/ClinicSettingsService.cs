@@ -17,6 +17,7 @@ namespace ClinicApi.Services.Implementations
 
         public static readonly HashSet<string> SupportedTimeZones = new(StringComparer.OrdinalIgnoreCase)
         {
+            ClinicSettings.DefaultTimeZoneId,
             "America/New_York",
             "America/Chicago",
             "America/Denver",
@@ -71,7 +72,7 @@ namespace ClinicApi.Services.Implementations
                     : _configDefaults.DateCalendar,
                 time_zone_id = SupportedTimeZones.Contains(_configDefaults.TimeZoneId)
                     ? _configDefaults.TimeZoneId
-                    : "America/Chicago",
+                    : ClinicSettings.DefaultTimeZoneId,
                 created_at = DateTime.UtcNow,
                 updated_at = DateTime.UtcNow,
                 created_by = "system",

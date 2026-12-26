@@ -11,18 +11,9 @@ namespace ClinicApi.Services.Implementations
 {
     public class ClinicDateTimeService : IClinicDateTimeService
     {
-        private const string DefaultTimeZoneId = "America/Chicago";
-
-        private static readonly HashSet<string> SupportedTimeZones = new(StringComparer.OrdinalIgnoreCase)
-        {
-            "America/New_York",
-            "America/Chicago",
-            "America/Denver",
-            "America/Los_Angeles"
-        };
-
         private static readonly Dictionary<string, (string Standard, string Daylight)> Abbreviations = new(StringComparer.OrdinalIgnoreCase)
         {
+            [ClinicSettings.DefaultTimeZoneId] = ("NPT", "NPT"),
             ["America/New_York"] = ("EST", "EDT"),
             ["America/Chicago"] = ("CST", "CDT"),
             ["America/Denver"] = ("MST", "MDT"),
@@ -31,6 +22,7 @@ namespace ClinicApi.Services.Implementations
 
         private static readonly Dictionary<string, string> WindowsTimeZoneIds = new(StringComparer.OrdinalIgnoreCase)
         {
+            [ClinicSettings.DefaultTimeZoneId] = "Nepal Standard Time",
             ["America/New_York"] = "Eastern Standard Time",
             ["America/Chicago"] = "Central Standard Time",
             ["America/Denver"] = "Mountain Standard Time",
@@ -126,9 +118,9 @@ namespace ClinicApi.Services.Implementations
                 // Databases without the clinic_setting migration should still send UTC-safe mail.
             }
 
-            var timeZoneId = SupportedTimeZones.Contains(configuredTimeZoneId)
+            var timeZoneId = ClinicSettingsService.SupportedTimeZones.Contains(configuredTimeZoneId)
                 ? configuredTimeZoneId
-                : DefaultTimeZoneId;
+                : ClinicSettings.DefaultTimeZoneId;
 
             _resolvedSettings = (timeZoneId, ResolveTimeZone(timeZoneId));
             return _resolvedSettings.Value;

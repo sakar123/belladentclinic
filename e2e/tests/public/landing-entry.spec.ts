@@ -47,7 +47,7 @@ test('a new mobile visitor can reach the Nepali booking form', async ({ browser,
       await expect(page.getByRole('main').locator('a[href^="tel:"]')).toHaveAttribute('href', /^tel:\+977[0-9]+$/);
       const date = page.getByRole('group', { name: 'रोजेको मिति (विक्रम संवत्)' });
       await expect(date.getByRole('combobox', { name: 'गते', exact: true })).toBeEnabled();
-      await expect(page.getByRole('combobox', { name: 'रोजेको समय' }).locator('option[value="10:00"]')).toHaveText('१०:००');
+      await expect(page.getByRole('combobox', { name: 'रोजेको समय (नेपाल समय)', exact: true }).locator('option[value="10:00"]')).toHaveText('१०:००');
       await expect(page.getByRole('button', { name: 'अनुरोध पठाउनुहोस्' })).toBeEnabled();
     } finally {
       await visitor.close();

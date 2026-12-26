@@ -2,9 +2,7 @@ using ClinicApi.Data.Repositories;
 using ClinicApi.Models.DTOs;
 using ClinicApi.Models.Entities;
 using ClinicApi.Mappers;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Npgsql;
 using System;
 using System.Linq;
 
@@ -99,7 +97,6 @@ namespace ClinicApi.Services.Implementations
             var firstName = nameParts.Length > 0 ? nameParts[0] : request.FullName;
             var lastName = nameParts.Length > 1 ? nameParts[1] : "(Not Provided)";
             var genderText = string.IsNullOrWhiteSpace(request.Gender) ? "Prefer not to say" : request.Gender.Trim();
-            _logger.LogInformation("LandingPage patient gender received. Raw='{GenderRaw}', Stored='{StoredGender}'", request.Gender, genderText);
 
             var newPerson = new Person
             {
@@ -120,36 +117,7 @@ namespace ClinicApi.Services.Implementations
             };
             await _patientRepository.AddAsync(newPatient);
 
-            try
-            {
-                await _personRepository.SaveChangesAsync(); // This should save both via the DbContext transaction
-            }
-            catch (DbUpdateException ex)
-            {
-                var baseEx = ex.GetBaseException();
-                if (baseEx is PostgresException pg)
-                {
-                    _logger.LogError(ex,
-                        "Postgres error during SaveChanges for LandingPage patient create. SqlState={SqlState}, MessageText='{MessageText}', Hint='{Hint}', Detail='{Detail}', Schema='{Schema}', Table='{Table}', Column='{Column}', DataType='{DataType}', Constraint='{Constraint}', Position={Position}. PersonEmail='{Email}', Gender='{Gender}'",
-                        pg.SqlState,
-                        pg.MessageText,
-                        pg.Hint,
-                        pg.Detail,
-                        pg.SchemaName,
-                        pg.TableName,
-                        pg.ColumnName,
-                        pg.DataTypeName,
-                        pg.ConstraintName,
-                        pg.Position,
-                        request.Email,
-                        genderText);
-                }
-                else
-                {
-                    _logger.LogError(ex, "DbUpdateException during SaveChanges for LandingPage patient create. PersonEmail='{Email}', Gender='{Gender}'", request.Email, genderText);
-                }
-                throw;
-            }
+            await _personRepository.SaveChangesAsync();
 
             // Auto-create initial teeth set based on age if DOB provided
             try { await EnsureInitialTeethAsync(newPatient, newPerson.date_of_birth); }
