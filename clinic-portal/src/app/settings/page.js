@@ -6,7 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/components/ui/toast";
 import {
   DATE_CALENDARS,
-  US_TIME_ZONES,
+  CLINIC_TIME_ZONES,
   getClinicTimeZone,
 } from "@/lib/clinic-time";
 import { useClinicDateTime, useClinicSettings } from "@/contexts/ClinicSettingsContext";
@@ -93,7 +93,7 @@ export default function SettingsPage() {
             <div className="space-y-2">
               <div className="text-sm font-medium">Time Zone</div>
               <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
-                {US_TIME_ZONES.map((zone) => {
+                {CLINIC_TIME_ZONES.map((zone) => {
                   const active = settings.timeZone === zone.value;
                   return (
                     <button

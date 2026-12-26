@@ -16,12 +16,12 @@ CREATE TABLE clinic_setting (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     setting_key VARCHAR(80) UNIQUE NOT NULL DEFAULT 'default',
     date_calendar VARCHAR(40) NOT NULL DEFAULT 'bikram-sambat',
-    time_zone_id VARCHAR(80) NOT NULL DEFAULT 'America/Chicago',
+    time_zone_id VARCHAR(80) NOT NULL DEFAULT 'Asia/Kathmandu',
 
     CONSTRAINT chk_clinic_setting_calendar
       CHECK (date_calendar IN ('bikram-sambat')),
     CONSTRAINT chk_clinic_setting_time_zone
-      CHECK (time_zone_id IN ('America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles')),
+      CHECK (time_zone_id IN ('Asia/Kathmandu', 'America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles')),
 
     -- Auditing
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -31,7 +31,7 @@ CREATE TABLE clinic_setting (
 );
 
 INSERT INTO clinic_setting (setting_key, date_calendar, time_zone_id, created_by, updated_by)
-VALUES ('default', 'bikram-sambat', 'America/Chicago', 'system', 'system')
+VALUES ('default', 'bikram-sambat', 'Asia/Kathmandu', 'system', 'system')
 ON CONFLICT (setting_key) DO NOTHING;
 
 -- ================================================================

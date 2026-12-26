@@ -19,7 +19,7 @@ namespace ClinicApi.Services.Implementations
     public class AppointmentService : IAppointmentService
     {
         private const string WebBookingSource = "public-booking";
-        private static readonly TimeZoneInfo BookingTimeZone = TimeZoneInfo.FindSystemTimeZoneById("Asia/Kathmandu");
+        private static readonly TimeZoneInfo BookingTimeZone = TimeZoneInfo.FindSystemTimeZoneById(Models.AppSettings.ClinicSettings.DefaultTimeZoneId);
         private readonly DentalClinicContext _db;
         private readonly IRepository<Appointment> _appointmentRepository;
         private readonly IRepository<AppointmentStatus> _statusRepository;

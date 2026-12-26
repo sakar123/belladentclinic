@@ -154,6 +154,12 @@ test.describe('Landing site @smoke', () => {
     await expect(page.getByRole('status').filter({ hasText: 'We received your request.' })).toBeVisible();
 
     const bookingPayload = response.request().postDataJSON();
+    const clinicSettings = await request.get(apiUrl + '/clinic-settings');
+    expect(clinicSettings.status()).toBe(200);
+    expect(await clinicSettings.json()).toMatchObject({
+      date_calendar: 'bikram-sambat',
+      time_zone_id: 'Asia/Kathmandu',
+    });
     const staffAppointment = await request.get(apiUrl + '/Appointment/' + savedId);
     expect(staffAppointment.status()).toBe(200);
     const appointment = await staffAppointment.json();
