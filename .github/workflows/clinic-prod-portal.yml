@@ -1,32 +1,16 @@
 name: Deploy Clinic Portal (PROD) via S3 + SSM
 
 on:
-  push:
-    branches: [ main ]
-    paths:
-      - 'clinic-portal/**'
-  workflow_dispatch:
+  workflow_call:
     inputs:
       portal_server_name:
-        description: 'Optional nginx server_name to configure on EC2'
-        required: false
-        default: 'portal.belladentclinic.com'
+        type: string
       configure_nginx:
-        description: 'Create or update an HTTP nginx proxy for the portal'
-        required: true
-        type: choice
-        options:
-          - 'false'
-          - 'true'
-        default: 'false'
+        type: string
 
 permissions:
   contents: read
   id-token: write
-
-concurrency:
-  group: clinic-portal-prod
-  cancel-in-progress: false
 
 env:
   AWS_REGION: ap-south-1
@@ -37,8 +21,8 @@ env:
   APP_DIR: /opt/clinic-portal
   SERVICE_NAME: ClinicPortal
   PORTAL_PORT: '3000'
-  PORTAL_SERVER_NAME: ${{ github.event.inputs.portal_server_name || vars.PORTAL_SERVER_NAME || 'portal.belladentclinic.com' }}
-  CONFIGURE_NGINX: ${{ github.event.inputs.configure_nginx || vars.PORTAL_CONFIGURE_NGINX || 'false' }}
+  PORTAL_SERVER_NAME: ${{ inputs.portal_server_name || vars.PORTAL_SERVER_NAME || 'portal.belladentclinic.com' }}
+  CONFIGURE_NGINX: ${{ inputs.configure_nginx || vars.PORTAL_CONFIGURE_NGINX || 'false' }}
 
   API_PROXY_TARGET: ${{ vars.PORTAL_API_PROXY_TARGET || 'http://127.0.0.1:5112' }}
   NEXT_PUBLIC_API_BASE_URL: ${{ vars.PORTAL_NEXT_PUBLIC_API_BASE_URL || '/backend/api' }}
@@ -50,20 +34,17 @@ env:
   NEXT_PUBLIC_FRONTEND_LOGS: ${{ vars.PORTAL_NEXT_PUBLIC_FRONTEND_LOGS || '0' }}
 
 jobs:
-  require-ci:
-    uses: ./.github/workflows/clinic-release-gate.yml
-    permissions:
-      actions: read
-      contents: read
-
   build-and-deploy:
-    needs: require-ci
     runs-on: ubuntu-latest
     environment: prod
+    timeout-minutes: 30
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
 
       - name: Assert ignored local artifacts are not tracked
         run: |
@@ -86,6 +67,11 @@ jobs:
             fi
           done
           if [[ "${missing}" -ne 0 ]]; then
+            exit 1
+          fi
+
+          if [[ ! "${PORTAL_SERVER_NAME}" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ || ! "${CONFIGURE_NGINX}" =~ ^(true|false)$ ]]; then
+            echo "Invalid portal nginx configuration" >&2
             exit 1
           fi
 
@@ -294,12 +280,5 @@ jobs:
             --region "${AWS_REGION}" \
             --command-id "${command_id}" \
             --instance-id "${INSTANCE_ID}" \
-            --query '{Status:Status,ResponseCode:ResponseCode,Stdout:StandardOutputContent,Stderr:StandardErrorContent}' \
+            --query '{Status:Status,ResponseCode:ResponseCode}' \
             --output json
-
-  observe-production:
-    needs: build-and-deploy
-    uses: ./.github/workflows/production-feedback-loop.yml
-    permissions:
-      contents: read
-      issues: write

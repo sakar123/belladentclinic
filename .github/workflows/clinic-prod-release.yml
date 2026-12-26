@@ -1,0 +1,76 @@
+name: Release Clinic Suite (PROD)
+run-name: Release Clinic Suite at ${{ github.sha }}
+
+on:
+  workflow_run:
+    workflows: [Clinic Suite CI]
+    branches: [main]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      portal_server_name:
+        description: Optional nginx server name for the portal
+        type: string
+      configure_nginx:
+        description: Create or update the portal's HTTP nginx proxy
+        type: choice
+        options: ['false', 'true']
+        default: 'false'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: clinic-suite-production
+  queue: max
+  cancel-in-progress: false
+
+jobs:
+  require-ci:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+        (github.event.workflow_run.conclusion == 'success' &&
+         github.event.workflow_run.head_repository.full_name == github.repository &&
+         github.event.workflow_run.head_sha == github.sha &&
+         (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')))
+    uses: ./.github/workflows/clinic-release-gate.yml
+    permissions:
+      actions: read
+      contents: read
+
+  api:
+    name: Deploy API
+    needs: require-ci
+    uses: ./.github/workflows/clinic-prod-backend.yml
+    permissions:
+      contents: read
+      id-token: write
+
+  portal:
+    name: Deploy staff portal
+    needs: api
+    uses: ./.github/workflows/clinic-prod-portal.yml
+    with:
+      portal_server_name: ${{ inputs.portal_server_name || '' }}
+      configure_nginx: ${{ inputs.configure_nginx || '' }}
+    secrets: inherit
+    permissions:
+      contents: read
+      id-token: write
+
+  landing:
+    name: Deploy public landing site
+    needs: portal
+    uses: ./.github/workflows/clinic-prod-landingpage.yml
+    secrets: inherit
+    permissions:
+      contents: read
+      id-token: write
+
+  observe-production:
+    needs: landing
+    uses: ./.github/workflows/production-feedback-loop.yml
+    permissions:
+      contents: read
+      issues: write
