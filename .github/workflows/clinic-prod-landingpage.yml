@@ -1,19 +1,11 @@
 name: Clinic Landing Page CI/CD (AWS) - OIDC
 
 on:
-  push:
-    branches: [ main ]
-    paths:
-      - "clinic-landingpage/**"
-  workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
   id-token: write
-
-concurrency:
-  group: clinic-prod-landing
-  cancel-in-progress: false
 
 env:
   AWS_REGION: ap-south-1
@@ -22,20 +14,16 @@ env:
   CF_DIST_ID: EVJQEPK1BANWB
 
 jobs:
-  require-ci:
-    uses: ./.github/workflows/clinic-release-gate.yml
-    permissions:
-      actions: read
-      contents: read
-
   build-and-deploy:
-    needs: require-ci
     runs-on: ubuntu-latest
-    environment: prod   # change this if your environment name is different
+    environment: prod
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -93,10 +81,3 @@ jobs:
           set -euo pipefail
           invalidation="$(aws cloudfront create-invalidation --distribution-id "$CF_DIST_ID" --paths "/*" --query 'Invalidation.Id' --output text)"
           aws cloudfront wait invalidation-completed --distribution-id "$CF_DIST_ID" --id "$invalidation"
-
-  observe-production:
-    needs: build-and-deploy
-    uses: ./.github/workflows/production-feedback-loop.yml
-    permissions:
-      contents: read
-      issues: write

@@ -29,7 +29,7 @@ const video = (process.env.E2E_VIDEO ?? 'retain-on-failure') as
   | 'on-first-retry';
 
 export default defineConfig({
-  testDir: '.',
+  testDir: './tests',
   outputDir: path.join(artifactDir, 'test-results'),
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
@@ -108,6 +108,7 @@ export default defineConfig({
     },
     {
       name: 'walkthroughs',
+      testDir: './walkthroughs',
       testMatch: /walkthroughs\/.*\.spec\.ts/,
       use: {
         ...devices['Desktop Chrome'],
