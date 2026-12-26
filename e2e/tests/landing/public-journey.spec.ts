@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { test, expect } from '../../fixtures/clinic-test';
 import { LandingBookingPage } from '../../pages/landing-booking.page';
 import { localApiBaseUrl } from '../../fixtures/targets';
@@ -102,7 +103,7 @@ test.describe('Landing site @smoke', () => {
     await expect(page.getByRole('status').filter({ hasText: 'We received your request.' })).toBeVisible();
   });
 
-  test('visitor can submit a real appointment request @write', async ({ page, request }) => {
+  test('retries a saved request and hands reception one Pending appointment @write', async ({ page, request }) => {
     test.skip(process.env.E2E_ALLOW_WRITES !== 'true', 'Set E2E_ALLOW_WRITES=true to create local test data.');
 
     const apiUrl = localApiBaseUrl();
@@ -113,30 +114,62 @@ test.describe('Landing site @smoke', () => {
     expect(await readiness.json()).toEqual({ environment: 'e2e' });
 
     const booking = new LandingBookingPage(page);
-    const unique = Date.now();
+    const unique = randomUUID();
     const visitReason = 'Synthetic booking ' + unique;
+    let savedId: string | undefined;
+    await page.route('**/api/LandingPage/appointment', async (route) => {
+      if (route.request().method() !== 'POST' || savedId) {
+        await route.continue();
+        return;
+      }
+      const [saved, parallelSubmission] = await Promise.all([route.fetch(), route.fetch()]);
+      expect(saved.status()).toBe(201);
+      expect(parallelSubmission.status()).toBe(201);
+      savedId = (await saved.json()).appointmentId;
+      expect(await parallelSubmission.json()).toMatchObject({ appointmentId: savedId });
+      await route.abort('failed');
+    });
 
     await booking.open();
     await booking.fill({
-      fullName: `E2E Patient ${unique}`,
+      fullName: 'Synthetic Booking Fixture',
       email: `e2e+${unique}@example.com`,
-      phone: `555${String(unique).slice(-7)}`,
+      phone: '5550100131',
       gender: 'Other',
       time: '10:00',
       message: visitReason,
     });
 
-    const appointmentResponse = page.waitForResponse(
-      (response) => response.url().includes('/LandingPage/appointment') && response.request().method() === 'POST',
+    await booking.submitButton().click();
+    await expect(page.getByRole('alert').filter({ hasText: /please try again/i })).toBeVisible();
+    expect(savedId).toMatch(/^[a-f0-9-]{36}$/i);
+
+    const replay = page.waitForResponse(
+      (response) => response.url().endsWith('/LandingPage/appointment') && response.request().method() === 'POST',
     );
     await booking.submitButton().click();
-    const bookingResponse = await appointmentResponse;
-    expect(bookingResponse.status()).toBe(201);
+    const response = await replay;
+    expect(response.status()).toBe(201);
+    expect(await response.json()).toMatchObject({ appointmentId: savedId });
     await expect(page.getByRole('status').filter({ hasText: 'We received your request.' })).toBeVisible();
-    const { appointmentId } = await bookingResponse.json();
-    expect(appointmentId).toMatch(/^[a-f0-9-]{36}$/i);
-    const staffAppointment = await request.get(apiUrl + '/Appointment/' + appointmentId);
+
+    const bookingPayload = response.request().postDataJSON();
+    const staffAppointment = await request.get(apiUrl + '/Appointment/' + savedId);
     expect(staffAppointment.status()).toBe(200);
-    expect(await staffAppointment.json()).toMatchObject({ id: appointmentId, reason_for_visit: visitReason });
+    const appointment = await staffAppointment.json();
+    const pending = await request.get(apiUrl + '/lookup/appointment-status/' + appointment.status_id);
+    expect(pending.status()).toBe(200);
+    expect(await pending.json()).toMatchObject({ name: 'Pending' });
+    expect(appointment).toMatchObject({
+      id: savedId,
+      reason_for_visit: visitReason,
+      appointment_start_time: `${bookingPayload.date}T04:15:00Z`,
+    });
+    const staffAppointments = await request.get(apiUrl + '/Appointment');
+    expect(staffAppointments.status()).toBe(200);
+    const matches = (await staffAppointments.json()).filter(
+      (row: { reason_for_visit?: string }) => row.reason_for_visit === visitReason,
+    );
+    expect(matches).toHaveLength(1);
   });
 });

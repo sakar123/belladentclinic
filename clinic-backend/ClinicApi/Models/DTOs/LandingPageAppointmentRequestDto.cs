@@ -2,6 +2,7 @@ namespace ClinicApi.Models.DTOs
 {
     public class LandingPageAppointmentRequestDto
     {
+        public System.Guid? SubmissionId { get; set; }
         public string FullName { get; set; }
         public string Email { get; set; }
         public string Phone { get; set; }

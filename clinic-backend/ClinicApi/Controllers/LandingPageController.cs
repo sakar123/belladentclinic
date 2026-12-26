@@ -55,8 +55,6 @@ namespace ClinicApi.Controllers
         [HttpPost("appointment")]
         public async Task<IActionResult> CreateAppointmentAsync([FromBody] LandingPageAppointmentRequestDto request)
         {
-            _logger.LogInformation("Received new appointment request from landing page for {FullName}", request.FullName);
-
             try
             {
                 var createdAppointment = await _appointmentService.CreateAppointmentFromLandingPageAsync(request);
@@ -80,7 +78,7 @@ namespace ClinicApi.Controllers
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "An error occurred while creating an appointment from the landing page.");
+                _logger.LogError("Public booking failed with {ErrorType}.", ex.GetBaseException().GetType().Name);
                 return StatusCode(500, "An internal error occurred. Please try again later.");
             }
         }

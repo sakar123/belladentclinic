@@ -83,6 +83,7 @@ CREATE EXTENSION IF NOT EXISTS pgcrypto;
 	-- 6. Insert Appointment Statuses
 	INSERT INTO appointment_status (id, name) VALUES
 (gen_random_uuid(), 'Scheduled'),
+(gen_random_uuid(), 'Pending'),
 (gen_random_uuid(), 'Confirmed'),
 (gen_random_uuid(), 'In Progress'),
 (gen_random_uuid(), 'Completed'),
